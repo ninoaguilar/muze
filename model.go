@@ -395,7 +395,7 @@ func (m model) updateBrowse(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case "s":
 		return m, m.openPicker(pickerSearch)
-	case "o":
+	case "u":
 		return m, m.openPicker(pickerLink)
 	case "c":
 		if m.authorizing || m.searching {

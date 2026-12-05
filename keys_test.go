@@ -25,7 +25,7 @@ func TestPlayerKeyboardShortcuts(t *testing.T) {
 	for _, tc := range []struct {
 		key  string
 		want pickerMode
-	}{{"p", pickerPlaylists}, {"s", pickerSearch}, {"o", pickerLink}} {
+	}{{"p", pickerPlaylists}, {"s", pickerSearch}, {"u", pickerLink}} {
 		m := playingModel()
 		fake := &fakePlayer{}
 		m.player = fake

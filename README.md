@@ -27,7 +27,7 @@ go build -o ~/.local/bin/muze .
 ## Choose music
 
 - Press `s`, type a song or artist, press Enter, move through results with ↑/↓ (or `j`/`k`), and press Enter to play.
-- Press `o`, paste an `https://open.spotify.com/track/...` link or `spotify:track:...` URI, then press Enter. A track link also works in the search box.
+- Press `u`, paste an `https://open.spotify.com/track/...` link or `spotify:track:...` URI, then press Enter. A track link also works in the search box.
 - For a one shot command, run `muze -play 'https://open.spotify.com/track/...'`.
 
 Press `p` to search **your playlists** by name or owner. Leave the search empty and press Enter to browse all playlists you own or follow. Use ↑/↓ and Enter to open a playlist, then select a track and press Enter to play it. Backspace returns to the playlist results. Tab switches between song and playlist search while typing. The upcoming queue stays visible.
@@ -60,7 +60,7 @@ You can also set `MUZE_SPOTIFY_CLIENT_ID`. No client secret is needed; sign-in u
 | `+` / `-` | Raise or lower volume |
 | `s` | Search Spotify |
 | `p` | Search your playlists |
-| `o` | Paste a track URL |
+| `u` | Paste a track URL |
 | `c` | Reconnect Spotify search |
 | `r` | Refresh player |
 | Esc | Close picker; quit from player |

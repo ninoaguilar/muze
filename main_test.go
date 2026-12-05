@@ -77,7 +77,7 @@ func TestPlayerUsesWideTerminalAndKeepsCompactControls(t *testing.T) {
 	}
 	m.width, m.height = 40, 12
 	plain = ansi.Strip(m.render())
-	if !strings.Contains(plain, "s search") || !strings.Contains(plain, "o paste URL") {
+	if !strings.Contains(plain, "s search") || !strings.Contains(plain, "u URL") {
 		t.Fatal("compact player hides music selection controls")
 	}
 }
