@@ -88,3 +88,4 @@ go vet ./...
 Tests use a fake player and local HTTP servers, so they do not change real Spotify playback or require account credentials. Live playback and sign-in require manual verification on macOS.
 
 This repository was reconstructed from 50 photographs of the original source and UI. See [RECOVERY.md](RECOVERY.md) for provenance and reconstruction details.
+# muze
