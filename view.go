@@ -152,7 +152,8 @@ func (m model) heroInfo(width, height int) []string {
 		return lines
 	}
 	subtle := fg(muted)
-	lines[0] = center(m.playingIndicator()+fg(teal).Bold(true).Render(" NOW PLAYING")+subtle.Render(" / SPOTIFY DESKTOP"), width)
+	lines[0] = center(fg(teal).Bold(true).Render("NOW PLAYING")+subtle.Render(" / SPOTIFY DESKTOP"), width)
+	m.drawPlayingEffect(lines, width)
 	if height >= 10 && width >= 58 {
 		if title, remainder := displayHeadline(m.trackName(), width-2); title != nil {
 			start := 1

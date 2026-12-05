@@ -129,27 +129,48 @@ func (m *model) animate() {
 	}
 }
 
-func (m model) playingIndicator() string {
-	if m.ui.prefs.Effect == "off" || m.ui.prefs.ReducedMotion {
-		return fg(teal).Render("›")
+func (m model) drawPlayingEffect(lines []string, width int) {
+	height := len(lines)
+	if width < 64 || height < 18 || !m.loaded || m.ui.prefs.Effect == "off" || m.ui.prefs.ReducedMotion {
+		return
 	}
+	// Leave one row after the title and metadata, which can occupy rows 0–9.
+	const firstFreeRow = 11
 	if m.ui.prefs.Effect == "pulse" {
+		row := max(firstFreeRow, height/2)
 		if m.status.State != "playing" {
-			return fg(muted).Render("○")
+			lines[row] = center(fg(muted).Render("○"), width)
+			return
 		}
 		glyph := "●"
 		if m.ui.frame%50 < 25 {
 			glyph = "◉"
 		}
-		return fg(green).Render(glyph)
+		lines[row] = center(fg(green).Render(glyph), width)
+		return
 	}
-	const levels = "▁▂▃▄▅▆▇█"
-	runes := []rune(levels)
-	var out strings.Builder
-	for _, value := range m.ui.bars {
-		out.WriteRune(runes[min(7, max(0, int(math.Round(value*7))))])
+
+	rows := min(9, max(5, (height-10)/2))
+	top := max(firstFreeRow, (height-rows)/2)
+	barWidth := min(5, max(3, width/24))
+	levels := []rune(" ▁▂▃▄▅▆▇█")
+	style := fg(green)
+	if m.status.State != "playing" {
+		style = fg(muted)
 	}
-	return fg(green).Render(out.String())
+	for row := 0; row < rows; row++ {
+		var line strings.Builder
+		for i, value := range m.ui.bars {
+			if i > 0 {
+				line.WriteString("  ")
+			}
+			// Eighths of a cell keep the tops of the bars moving smoothly.
+			units := max(1, int(math.Round(value*float64(rows*8))))
+			fill := min(8, max(0, units-(rows-row-1)*8))
+			line.WriteString(strings.Repeat(string(levels[fill]), barWidth))
+		}
+		lines[top+row] = center(style.Render(line.String()), width)
+	}
 }
 
 func (m model) loadingLabel(label string) string {

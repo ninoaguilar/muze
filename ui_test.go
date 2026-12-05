@@ -45,8 +45,36 @@ func TestEqualizerSettlesAndReducedMotionIsStatic(t *testing.T) {
 	if m.ui.spinner.View() != before {
 		t.Fatal("reduced motion animated the spinner")
 	}
-	if strings.ContainsAny(ansi.Strip(m.playingIndicator()), "▁▂▃▄▅▆▇█") {
-		t.Fatal("reduced motion should use a static indicator")
+	lines := make([]string, 24)
+	m.drawPlayingEffect(lines, 100)
+	if strings.Join(lines, "") != "" {
+		t.Fatal("reduced motion should hide the playing effect")
+	}
+}
+
+func TestPlaybackAnimationUsesSparePlayerSpace(t *testing.T) {
+	for _, size := range []struct {
+		width, height int
+		visible       bool
+	}{{40, 12, false}, {80, 24, false}, {155, 20, false}, {155, 28, true}, {200, 50, true}} {
+		m := queuedModel(size.width, size.height)
+		m.ui.prefs = preferences{Effect: "off"}
+		base := strings.Split(ansi.Strip(m.render()), "\n")
+		m.ui.prefs.Effect = "equalizer"
+		m.ui.bars = [5]float64{0.3, 0.8, 0.5, 0.9, 0.4}
+		animated := strings.Split(ansi.Strip(m.render()), "\n")
+		changed := 0
+		for i, line := range animated {
+			if line != base[i] {
+				changed++
+				if i < 12 || i >= len(animated)-6 {
+					t.Errorf("%dx%d animation changed row %d outside the player center", size.width, size.height, i)
+				}
+			}
+		}
+		if size.visible && changed < 3 || !size.visible && changed != 0 {
+			t.Errorf("%dx%d animation changed %d rows, visible should be %t", size.width, size.height, changed, size.visible)
+		}
 	}
 }
 
