@@ -102,7 +102,7 @@ func TestUpNextSurvivesSearchAtEverySize(t *testing.T) {
 		if !strings.Contains(view, "FIND MUSIC") || !strings.Contains(view, "UP NEXT") || !strings.Contains(view, "Upcoming Song") {
 			t.Errorf("%v search hides queue", size)
 		}
-		if size[0] == 155 && m.input.Width() > mainPaneWidth(151)-10 {
+		if size[0] == 155 && size[1] >= 18 && m.input.Width() > mainPaneWidth(151)-10 {
 			t.Errorf("%v input overflows main pane", size)
 		}
 		m.picker = pickerResults

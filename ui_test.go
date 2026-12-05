@@ -188,3 +188,59 @@ func TestNewScreensFitTerminal(t *testing.T) {
 		}
 	}
 }
+
+func TestCompactViewsExposeFocusedContent(t *testing.T) {
+	for _, size := range [][2]int{{28, 8}, {40, 12}} {
+		m := queuedModel(size[0], size[1])
+		assertVisible := func(want ...string) {
+			t.Helper()
+			plain := ansi.Strip(m.render())
+			for _, label := range want {
+				if !strings.Contains(plain, label) {
+					t.Errorf("%v missing %q in:\n%s", size, label, plain)
+				}
+			}
+		}
+		m.openPicker(pickerSearch)
+		m.input.SetValue("night drive")
+		assertVisible("night drive", "ENTER SEARCH")
+		m.picker = pickerResults
+		m.results = []spotifyTrack{{Name: "First Song"}, {Name: "Selected Song"}}
+		m.selected = 1
+		assertVisible("› Selected Song", "ENTER PLAY")
+		m.resultKind = playlistResults
+		m.ui.playlists = newPlaylistList([]spotifyTrack{{Name: "Selected Playlist"}})
+		m.resizePlaylistList()
+		assertVisible("Selected Playlist", "ENTER OPEN")
+		m.openSettings()
+		assertVisible("Equalizer", "Esc back")
+		m.clientIDForm()
+		m.ui.form.GetFocusedField().Focus()
+		updated, _ := m.Update(tea.PasteMsg{Content: "0123456789abcdef"})
+		m = updated.(model)
+		assertVisible("0123456789abcdef", "Enter sign in")
+		m.ui.form = nil
+		m.authScreen = true
+		m.authChecking = false
+		m.errorText = "Spotify sign-in timed out"
+		assertVisible("Spotify sign-in timed out", "Enter retry")
+	}
+}
+
+func TestEscapeMovesBackWithoutQuitting(t *testing.T) {
+	m := playingModel()
+	escape := tea.KeyPressMsg{Code: tea.KeyEscape}
+	m.picker, m.resultKind = pickerResults, playlistTrackResults
+	m.playlistItems = []spotifyTrack{{Name: "My Playlist"}}
+	updated, cmd := m.Update(escape)
+	m = updated.(model)
+	if cmd != nil || m.resultKind != playlistResults || len(m.results) != 1 {
+		t.Fatal("Escape should restore the playlist list")
+	}
+	updated, _ = m.Update(escape)
+	m = updated.(model)
+	updated, cmd = m.Update(escape)
+	if cmd != nil || updated.(model).picker != pickerClosed {
+		t.Fatal("Escape on the player should leave it open")
+	}
+}

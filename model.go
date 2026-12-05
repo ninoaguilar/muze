@@ -51,13 +51,12 @@ type queueState struct {
 	at     time.Time
 	busy   bool
 }
-type pickerText struct{ placeholder, title, subtitle, footer, enter string }
+type pickerText struct{ placeholder, title, enter string }
 
 var pickerLabels = map[pickerMode]pickerText{
-	pickerSearch:    {"Song, artist, or Spotify track link", "› FIND MUSIC", "Search for a song or artist", "SPOTIFY SEARCH", "SEARCH"},
-	pickerLink:      {"https://open.spotify.com/track/...", "› PASTE TRACK URL", "Paste an open.spotify.com track link", "SPOTIFY TRACK URL", "PLAY TRACK"},
-	pickerResults:   {title: "› FIND MUSIC", footer: "↑/↓ CHOOSE   ENTER PLAY   ESC CLOSE"},
-	pickerPlaylists: {"Playlist name or owner (empty shows all)", "› MY PLAYLISTS", "Search playlists you own or follow", "YOUR SPOTIFY LIBRARY", "FIND PLAYLISTS"},
+	pickerSearch:    {"Song, artist, or Spotify track link", "› FIND MUSIC", "SEARCH"},
+	pickerLink:      {"https://open.spotify.com/track/...", "› PASTE TRACK URL", "PLAY TRACK"},
+	pickerPlaylists: {"Playlist name or owner (empty shows all)", "› MY PLAYLISTS", "FIND PLAYLISTS"},
 }
 
 type model struct {
@@ -184,7 +183,9 @@ func (m model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			if size, ok := message.(tea.WindowSizeMsg); ok {
 				m.width, m.height = size.Width, size.Height
-				m.ui.form.WithWidth(max(12, min(62, m.width-12))).WithHeight(max(5, m.height-10))
+				m.input.SetWidth(m.inputWidth())
+				m.resizePlaylistList()
+				m.resizeForm()
 			}
 			return m.updateForm(message)
 		}
@@ -218,8 +219,16 @@ func (m model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 			return m, tea.Quit
 		}
 		if m.ui.showHelp {
-			if msg.String() == "?" || msg.String() == "esc" {
+			rows, visible := m.helpWindow()
+			switch msg.String() {
+			case "q":
+				return m, tea.Quit
+			case "?", "esc":
 				m.ui.showHelp = false
+			case "up", "k":
+				m.ui.helpOffset = max(0, m.ui.helpOffset-1)
+			case "down", "j":
+				m.ui.helpOffset = min(max(0, len(rows)-visible), m.ui.helpOffset+1)
 			}
 			return m, nil
 		}
@@ -445,16 +454,12 @@ func (m model) updateBrowse(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m, cmd
 		}
 	}
-	if key == uiKeys.Quit.Keys()[0] || key == "esc" {
-		if m.picker == pickerClosed {
-			return m, tea.Quit
-		}
-		m.closePicker()
-		return m, nil
-	}
 	switch key {
+	case uiKeys.Quit.Keys()[0]:
+		return m, tea.Quit
 	case uiKeys.Help.Keys()[0]:
 		m.ui.showHelp = true
+		m.ui.helpOffset = 0
 		return m, nil
 	case uiKeys.Settings.Keys()[0]:
 		if m.authorizing {
@@ -463,7 +468,7 @@ func (m model) updateBrowse(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, m.openSettings()
 	case uiKeys.Playlists.Keys()[0]:
 		return m, m.listPlaylists()
-	case "backspace":
+	case "esc", "backspace":
 		if m.picker == pickerResults && m.resultKind == playlistTrackResults {
 			m.searchID++
 			m.searching = false
@@ -472,6 +477,12 @@ func (m model) updateBrowse(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			m.selected = m.playlistSelected
 			m.query = m.playlistQuery
 			m.errorText = ""
+		} else if key == "esc" && m.picker != pickerClosed {
+			if m.picker == pickerResults && m.resultKind == trackResults && m.query != "" {
+				m.closePicker()
+				return m, m.openPicker(pickerSearch)
+			}
+			m.closePicker()
 		}
 		return m, nil
 	case uiKeys.Search.Keys()[0]:

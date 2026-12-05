@@ -1,35 +1,52 @@
 package main
 
 import (
+	"errors"
+	"fmt"
+	"image/color"
+	"strings"
+
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
-	"fmt"
 	"github.com/charmbracelet/x/ansi"
-	"image/color"
-	"math"
-	"strings"
 )
 
 type layout struct{ width, height int }
 
 func (m model) layout() layout    { return layout{min(m.width-2, 200) - 2, m.height - 4} }
 func mainPaneWidth(width int) int { return width - sidePanelWidth(width) - 3 }
-func (m *model) inputWidth() int {
+
+// Reserve enough columns for both pane contents before splitting the view.
+func splitPanes(width, height int) bool {
+	return height >= 8 && mainPaneWidth(width) >= 62
+}
+
+func (m model) pickerSize() layout {
 	inner := m.layout()
-	if inner.width > 100 && inner.height >= 12 {
-		return max(1, mainPaneWidth(inner.width)-10)
+	if m.width < 30 || m.height < 10 {
+		return layout{m.width, m.height}
 	}
-	return max(1, inner.width-10)
+	if inner.width < 52 || inner.height < 12 {
+		return inner
+	}
+	height := inner.height - 6
+	if splitPanes(inner.width, height) {
+		return layout{mainPaneWidth(inner.width), height}
+	}
+	return layout{inner.width, height - 1}
+}
+
+func (m model) inputWidth() int {
+	return max(1, m.pickerSize().width-10)
 }
 
 var (
 	green    = lipgloss.Color("#AAD94C")
 	white    = lipgloss.Color("#E6E1CF")
-	muted    = lipgloss.Color("#6C7380")
+	muted    = lipgloss.Color("#9AA6B2")
 	softGray = lipgloss.Color("#2D3640")
 	amber    = lipgloss.Color("#E6B450")
 	teal     = lipgloss.Color("#95E6CB")
-	violet   = lipgloss.Color("#FFB454")
 	deep     = lipgloss.Color("#0B0E14")
 	panelBg  = lipgloss.Color("#0D1017")
 	cardBg   = lipgloss.Color("#273747")
@@ -150,13 +167,17 @@ func (m model) heroInfo(width, height int) []string {
 			}
 			lines[start+6] = center(fg(green).Bold(true).Render(clip(m.status.Artist, width)), width)
 			lines[start+7] = center(subtle.Render(clip(m.status.Album, width)), width)
-			if height >= 16 {
-				m.addHeroControls(lines, width, height)
-			}
 			return lines
 		}
 	}
 	card := lipgloss.NewStyle().Background(cardBg)
+	if height > 0 && height <= 5 {
+		for i, value := range []string{m.trackName(), m.status.Artist, m.status.Album} {
+			if i+1 < height {
+				lines[i+1] = center(fg(white).Render(clip(value, width)), width)
+			}
+		}
+	}
 	if height > 5 {
 		title := wrapTitle(strings.ToUpper(m.trackName()), width-4)
 		lines[2] = card.Render(strings.Repeat(" ", width))
@@ -172,45 +193,48 @@ func (m model) heroInfo(width, height int) []string {
 	if height > 7 {
 		lines[7] = center(subtle.Render(clip(m.status.Album, width)), width)
 	}
-	if height >= 12 {
-		m.addHeroControls(lines, width, height)
-	}
 	return lines
 }
-func (m model) addHeroControls(lines []string, width, height int) {
-	if height < 12 {
-		return
+func (m model) transport(width int) string {
+	play := "SPACE ▶ PLAY"
+	if m.status.State == "playing" {
+		play = "SPACE Ⅱ PAUSE"
 	}
-	subtle := fg(muted)
-	playLabel := "Ⅱ PAUSE"
-	if m.status.State != "playing" {
-		playLabel = "▶ PLAY"
+	volume := fmt.Sprintf("VOL %d%%", m.status.Volume)
+	if width < 45 {
+		return spread(fg(green).Bold(true).Render(play), fg(muted).Render("←/→ "+volume), width)
 	}
-	lines[height-5] = center(subtle.Render("← PREV")+"    "+lipgloss.NewStyle().Bold(true).Foreground(deep).Background(green).Render(" SPACE "+playLabel+" ")+"    "+subtle.Render("NEXT →"), width)
-	meterWidth := min(16, max(6, width-22))
-	filled := 0
-	if m.loaded {
-		filled = int(math.Round(float64(meterWidth*min(100, max(0, m.status.Volume))) / 100))
-	}
-	meter := fg(teal).Render(strings.Repeat("█", filled)) + fg(softGray).Render(strings.Repeat("░", meterWidth-filled))
-	lines[height-3] = center(subtle.Render("VOLUME  ")+meter+subtle.Render(fmt.Sprintf("  %d%%", m.status.Volume)), width)
-	lines[height-1] = center(fg(violet).Bold(true).Render("● FIND SOMETHING NEW WITH S"), width)
+	return spread(fg(green).Bold(true).Render(play)+"  ← PREV  → NEXT", fg(muted).Render(volume), width)
 }
-func sidePanelWidth(width int) int { return min(48, max(34, width/3)) }
+
+func sidePanelWidth(width int) int { return min(48, max(30, width/3)) }
+
+func (m model) queuePreview(width int) string {
+	status := "Queue empty"
+	switch {
+	case m.queue.err != nil:
+		status = "Unavailable"
+		if errors.Is(m.queue.err, errNotConnected) || errors.Is(m.queue.err, errReconnect) {
+			status = "Press C to connect"
+		}
+	case len(m.queue.tracks) > 0:
+		status = m.queue.tracks[0].Name
+	case m.queue.busy || !m.loaded:
+		status = m.loadingLabel("Loading…")
+	}
+	return clip(fg(amber).Bold(true).Render("UP NEXT  ")+fg(white).Render(status), width)
+}
+
 func (m model) hero(width, height int) []string {
-	if width <= 100 {
-		if height < 10 {
-			if m.picker != pickerClosed {
-				return m.pickerContent(width, height)
-			}
-			return m.heroInfo(width, height)
-		}
-		playerHeight := max(6, height*2/3)
-		main := m.heroInfo(width, playerHeight)
+	if !splitPanes(width, height) {
 		if m.picker != pickerClosed {
-			main = m.pickerContent(width, playerHeight)
+			return append(m.pickerContent(width, height-1), m.queuePreview(width))
 		}
-		return append(main, m.queuePanel(width, height-playerHeight)...)
+		if height < 12 {
+			return append(m.heroInfo(width, height-1), m.queuePreview(width))
+		}
+		queueHeight := max(4, height/3)
+		return append(m.heroInfo(width, height-queueHeight), m.queuePanel(width, queueHeight)...)
 	}
 	sw, mw := sidePanelWidth(width), mainPaneWidth(width)
 	main := m.heroInfo(mw, height)
@@ -285,35 +309,31 @@ func (m model) homeLines(width, height int) []string {
 	}
 	lines := []string{m.header(width), rule(width)}
 	lines = append(lines, m.hero(width, height-6)...)
-	lines = append(lines, rule(width), m.timeline(width))
-	controls := "SPACE PAUSE   ← PREV   → NEXT   S SEARCH   P PLAYLISTS   U URL   +/- VOL"
-	if m.typing() {
-		controls = "ENTER " + pickerLabels[m.picker].enter + "   ESC CLOSE"
-		if m.picker != pickerLink {
-			controls += "   TAB SONGS/PLAYLISTS"
-		}
-	} else if m.picker == pickerResults {
-		controls = "↑/↓ CHOOSE   ENTER PLAY   S NEW SEARCH   ESC CLOSE"
-		if m.resultKind == playlistResults {
-			controls = "↑/↓ CHOOSE   ENTER OPEN   P RELOAD   ESC CLOSE"
-		}
-		if m.resultKind == playlistTrackResults {
-			controls = "↑/↓ CHOOSE   ENTER PLAY   BACKSPACE PLAYLISTS   ESC CLOSE"
-		}
+	transport := m.transport(width)
+	if m.typing() || m.browsingPlaylists() && m.ui.playlists.SettingFilter() {
+		transport = fg(muted).Render(clip("NOW PLAYING  "+m.trackName(), width))
 	}
-	other := "? HELP   , SETTINGS   Q QUIT"
-	if width < 120 && m.picker == pickerClosed {
-		controls = "SPACE PAUSE  ←/→ SKIP  S SEARCH  P LIST  U URL  +/- VOL"
-		other = "? HELP  , SETTINGS"
-		if width < 70 {
-			controls = "SPACE PAUSE  S SEARCH  P LIST  U URL"
-			other = "? HELP"
-		}
+	lines = append(lines, transport, m.timeline(width))
+	hints := "S SEARCH  P PLAYLISTS  U URL"
+	if width >= 80 {
+		hints += "  +/- VOL"
 	}
 	if m.picker != pickerClosed {
-		other = "LIVE PLAYER"
+		hints = m.pickerHint(width - 7)
 	}
-	lines = append(lines, spread(fg(teal).Bold(true).Render(controls), fg(muted).Render(other), width), fg(muted).Render(" ● ")+fg(amber).Bold(true).Render(clip(m.feedback(), width-3)))
+	other := "? HELP"
+	if m.typing() {
+		other = ""
+		if m.picker != pickerLink && width >= 60 {
+			other = "TAB SWITCH SEARCH"
+		}
+	} else if m.browsingPlaylists() && m.ui.playlists.SettingFilter() {
+		other = ""
+	} else if width >= 74 && m.picker == pickerClosed {
+		other += "  , SETTINGS"
+	}
+	lines = append(lines, spread(fg(teal).Bold(true).Render(hints), fg(muted).Render(other), width),
+		fg(muted).Render(" ● ")+fg(amber).Render(clip(m.feedback(), width-3)))
 	return lines
 }
 func (m model) timeline(width int) string {
@@ -332,115 +352,148 @@ func (m model) timeline(width int) string {
 	return elapsed + "  " + bar.ViewAs(fraction) + "  " + duration
 }
 func (m model) compactHomeLines(width, height int) []string {
-	lines := make([]string, max(0, height))
-	copy(lines, []string{m.header(width), rule(width), fg(white).Bold(true).Render(clip(strings.ToUpper(m.trackName()), width)), fg(green).Render(clip(m.status.Artist, width)), fg(muted).Render(clip(m.status.Album, width))})
-	if height > 5 {
-		hints := "SPACE pause s search p playlists u URL"
-		if width < 52 {
-			hints = "s search u URL p playlists"
-		}
-		lines[height-3] = m.timeline(width)
-		lines[height-2] = fg(teal).Render(clip(hints, width))
-		lines[height-1] = fg(muted).Render(clip(m.feedback(), width))
+	lines := []string{
+		m.header(width),
+		fg(white).Bold(true).Render(clip(m.trackName(), width)),
+		fg(green).Render(clip(m.status.Artist, width)),
+		m.transport(width),
+		m.timeline(width),
+		fg(teal).Render(clip("s search p list u URL ? help", width)),
+	}
+	if m.errorText != "" || m.statusErr != nil {
+		lines = append(lines, fg(amber).Render(clip(m.feedback(), width)))
+	}
+	if height >= 8 {
+		lines = append(lines, m.queuePreview(width))
 	}
 	return lines
 }
+
+func (m model) pickerHint(width int) string {
+	if m.typing() {
+		return "ENTER " + pickerLabels[m.picker].enter + "  ESC BACK"
+	}
+	if width < 34 {
+		if m.resultKind == playlistResults && m.ui.playlists.SettingFilter() {
+			return "ENTER APPLY  ESC BACK"
+		}
+		if m.resultKind == playlistResults {
+			return "↑↓  ENTER OPEN  / FILTER"
+		}
+		return "↑↓  ENTER PLAY  ESC BACK"
+	}
+	switch m.resultKind {
+	case playlistResults:
+		if m.ui.playlists.SettingFilter() {
+			return "ENTER APPLY  ESC BACK"
+		}
+		return "↑↓ MOVE  ENTER OPEN  / FILTER"
+	default:
+		return "↑↓ MOVE  ENTER PLAY  ESC BACK"
+	}
+}
+
 func (m model) pickerContent(width, height int) []string {
 	panel := newPanel(width, height)
+	if height == 0 {
+		return panel.lines
+	}
 	base := panel.base
 	accent := base.Foreground(teal).Bold(true)
 	subtle := base.Foreground(muted)
-	trackStyle := base.Foreground(trackFg)
-	selected := lipgloss.NewStyle().Background(cardBg).Foreground(white).Bold(true)
-	selectedArtist := selected.Foreground(teal).Bold(false)
+	selected := base.Background(cardBg).Foreground(white).Bold(true)
 	put := panel.put
-	labels := pickerLabels[m.picker]
-	title := labels.title
+
+	title := pickerLabels[m.picker].title
 	if m.picker == pickerResults {
-		title = fmt.Sprintf("› FIND MUSIC / %d RESULTS", len(m.results))
-		if m.resultKind == playlistResults {
-			title = fmt.Sprintf("› MY PLAYLISTS / %d RESULTS", len(m.results))
-			labels.footer = "↑/↓ CHOOSE   ENTER OPEN   P RELOAD"
-		}
-		if m.resultKind == playlistTrackResults {
-			title = "› PLAYLIST / " + m.playlistName
-			labels.footer = "↑/↓ CHOOSE   ENTER PLAY   BACKSPACE PLAYLISTS"
+		switch m.resultKind {
+		case playlistResults:
+			title = "› MY PLAYLISTS"
+		case playlistTrackResults:
+			title = "› " + m.playlistName
+		default:
+			title = fmt.Sprintf("› FIND MUSIC / %d RESULTS", len(m.results))
 		}
 	}
 	put(0, title, accent)
-	subtitle := labels.subtitle
-	if m.picker == pickerResults {
-		subtitle = "SEARCH / " + m.query
-		if m.resultKind == playlistResults && m.query == "" {
-			subtitle = "YOUR SPOTIFY LIBRARY"
-		}
-		if m.resultKind == playlistTrackResults {
-			subtitle = fmt.Sprintf("%d TRACKS / SPOTIFY", len(m.results))
+	firstRow := 1
+	if height >= 8 && !m.typing() {
+		if m.resultKind == trackResults && m.query != "" {
+			put(1, m.query, subtle)
+			firstRow++
 		}
 	}
-	put(1, subtitle, subtle)
-	separator := lipgloss.NewStyle().Border(lipgloss.NormalBorder(), true, false, false, false).BorderForegroundBlend(amber, teal).Width(max(1, width-4)).Render("")
-	put(2, strings.Split(separator, "\n")[0], subtle)
-	if m.browsingPlaylists() && len(m.ui.playlists.Items()) > 0 {
+	switch {
+	case m.typing():
+		put(firstRow, m.input.View(), base)
+		if m.errorText != "" {
+			put(firstRow+1, m.errorText, base.Foreground(amber))
+		}
+	case m.searching:
+		message := "Searching Spotify…"
+		switch m.resultKind {
+		case playlistResults:
+			message = "Loading your playlists…"
+		case playlistTrackResults:
+			message = "Loading playlist tracks…"
+		}
+		put(firstRow, m.loadingLabel(message), accent)
+	case m.errorText != "":
+		for i, line := range strings.Split(lipgloss.Wrap(m.errorText, max(1, width-4), ""), "\n") {
+			put(firstRow+i, line, base.Foreground(amber))
+		}
+	case m.browsingPlaylists() && len(m.ui.playlists.Items()) > 0:
 		library := m.ui.playlists
-		library.SetSize(max(1, width-4), max(1, height-4))
-		for i, line := range strings.Split(library.View(), "\n") {
-			if i+3 < height-1 {
-				put(i+3, line, base)
+		if height < 7 {
+			if library.SettingFilter() {
+				put(firstRow, library.FilterInput.View(), base)
+				firstRow++
 			}
-		}
-		put(height-1, "↑/↓ CHOOSE  ENTER OPEN  / FILTER", subtle)
-		return panel.lines
-	}
-	if m.typing() {
-		put(4, m.input.View(), base)
-		put(6, "ENTER "+labels.enter+"   ESC CLOSE", subtle)
-		if m.picker == pickerPlaylists {
-			put(8, "Leave empty to browse all your playlists.", accent)
-			put(9, "TAB SWITCH TO SONG SEARCH", subtle)
-		} else if height > 9 {
-			put(8, "A Spotify track link works here too.", accent)
-		}
-	} else if m.searching {
-		put(4, m.loadingLabel("Searching Spotify..."), accent)
-		if m.resultKind == playlistResults {
-			put(4, m.loadingLabel("Loading your playlists..."), accent)
-		}
-		if m.resultKind == playlistTrackResults {
-			put(4, m.loadingLabel("Loading playlist tracks..."), accent)
-		}
-		put(6, "Finish sign in in your browser if prompted.", subtle)
-	} else if m.errorText != "" {
-		put(4, m.errorText, base.Foreground(amber))
-	} else if len(m.results) == 0 {
-		put(4, "No tracks found. Press S to try again.", subtle)
-		if m.resultKind == playlistResults {
-			put(4, "No playlists found. Press P to reload.", subtle)
-		}
-	} else {
-		visible := min(len(m.results), max(1, (height-4)/2))
-		start := min(max(0, m.selected-visible+1), len(m.results)-visible)
-		for i := 0; i < visible && 3+2*i < height-1; i++ {
-			track := m.results[start+i]
-			name := fmt.Sprintf("%02d %s", start+i+1, track.Name)
-			if start+i == m.selected {
-				put(3+2*i, "› "+name, selected)
-				put(4+2*i, "    "+track.Artist, selectedArtist)
+			if item, ok := library.SelectedItem().(playlistItem); ok {
+				put(firstRow, "› "+item.track.Name, selected)
 			} else {
-				put(3+2*i, "  "+name, trackStyle)
-				put(4+2*i, "    "+track.Artist, subtle)
+				put(firstRow, "No matching playlists", subtle)
+			}
+		} else {
+			for i, line := range strings.Split(library.View(), "\n") {
+				put(firstRow+i, line, base)
+			}
+		}
+	case len(m.results) == 0:
+		label := "No tracks found. Press S to search."
+		if m.resultKind == playlistResults {
+			label = "No playlists. Press P to reload."
+		}
+		put(firstRow, label, subtle)
+	default:
+		rowCount := 1
+		if height >= 8 {
+			rowCount = 2
+		}
+		visible := max(1, (height-firstRow)/rowCount)
+		start := min(max(0, m.selected-visible+1), max(0, len(m.results)-visible))
+		for i := start; i < min(len(m.results), start+visible); i++ {
+			item := m.results[i]
+			row := firstRow + (i-start)*rowCount
+			style, marker := base.Foreground(trackFg), "  "
+			if i == m.selected {
+				style, marker = selected, "› "
+			}
+			put(row, marker+item.Name, style)
+			if rowCount == 2 {
+				put(row+1, "  "+item.Artist, subtle)
 			}
 		}
 	}
-	if height > 3 {
-		put(height-1, labels.footer, subtle)
+	if height == 1 && m.typing() {
+		put(0, m.input.View(), base)
 	}
 	return panel.lines
 }
+
 func (m model) pickerLines(width, height int) []string {
-	lines := []string{m.header(width), fg(muted).Render(clip("NOW PLAYING / "+m.trackName(), width)), rule(width)}
-	lines = append(lines, m.pickerContent(width, max(0, height-4))...)
-	return append(lines, fg(green).Render(clip("● "+m.feedback(), width)))
+	body := m.pickerContent(width, max(0, height-1))
+	return append(body, fg(teal).Render(clip(m.pickerHint(width), width)))
 }
 func fitScreen(content string, width, height int) string {
 	lines := strings.Split(content, "\n")
@@ -453,26 +506,21 @@ func fitScreen(content string, width, height int) string {
 func (m model) render() string {
 	width, height := max(1, m.width), max(1, m.height)
 	if m.ui.form != nil {
-		title := "MUZE / SETTINGS · AYU DARK"
-		if m.ui.formKind == "clientID" {
-			title = "MUZE / CONNECT SPOTIFY"
-		}
-		return modal(fg(amber).Bold(true).Render(title)+"\n\n"+m.ui.form.View()+"\n\n"+fg(muted).Render("Esc back · Ctrl+C quit"), width, height)
+		return modal(m.formContent(width, height), width, height)
 	}
 	if m.ui.showHelp {
-		return modal(m.helpContent(max(1, min(70, width-8))), width, height)
+		return modal(m.helpContent(), width, height)
 	}
 	if m.authScreen {
-		content := m.authContent(max(1, min(70, width-6)))
-		if width >= 60 && height >= 26 {
-			return lipgloss.Place(width, height, lipgloss.Center, lipgloss.Center,
-				lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForegroundBlend(amber, teal).Padding(1, 2).Background(deep).Render(content),
-				lipgloss.WithWhitespaceStyle(lipgloss.NewStyle().Background(deep)))
-		}
-		return fitScreen(content, width, height)
+		inner, _ := modalSize(width, height)
+		return modal(m.authContent(inner), width, height)
 	}
 	if width < 30 || height < 10 {
-		return fitScreen(strings.Join([]string{"● MUZE " + strings.ToUpper(m.status.State), m.trackName(), m.status.Artist, "s search u URL space pause q quit"}, "\n"), width, height)
+		lines := m.compactHomeLines(width, height)
+		if m.picker != pickerClosed {
+			lines = m.pickerLines(width, height)
+		}
+		return fitScreen(strings.Join(lines, "\n"), width, height)
 	}
 	inner := m.layout()
 	var lines []string

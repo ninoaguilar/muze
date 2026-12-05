@@ -99,9 +99,44 @@ func ayuFormTheme(_ bool) *huh.Styles {
 }
 
 func (m *model) prepareForm(form *huh.Form, kind string) tea.Cmd {
-	m.ui.form = form.WithTheme(huh.ThemeFunc(ayuFormTheme)).WithWidth(max(12, min(62, m.width-12))).WithHeight(max(5, m.height-10))
+	m.ui.form = form.WithTheme(huh.ThemeFunc(ayuFormTheme))
+	m.resizeForm()
 	m.ui.formKind = kind
 	return m.ui.form.Init()
+}
+
+func (m *model) resizeForm() {
+	width, height := modalSize(m.width, m.height)
+	m.ui.form.WithWidth(max(8, width-2)).WithHeight(max(4, height-3))
+}
+
+func (m model) formContent(width, height int) string {
+	title := "MUZE / SETTINGS"
+	if m.ui.formKind == "clientID" {
+		title = "MUZE / CONNECT SPOTIFY"
+	}
+	content := m.ui.form.View()
+	_, limit := modalSize(width, height)
+	if limit < 13 {
+		field := m.ui.form.GetFocusedField()
+		content = field.View()
+		if err := field.Error(); err != nil {
+			content += "\n" + fg(amber).Render(err.Error())
+		}
+	}
+	lines := []string{fg(amber).Bold(true).Render(title), content}
+	if m.ui.formKind == "clientID" {
+		if limit >= 9 {
+			lines = append(lines, fg(muted).Render("Spotify app redirect URI"))
+		}
+		lines = append(lines, fg(muted).Render(spotifyRedirectURL))
+	}
+	hint := "Enter next  Esc back"
+	if m.ui.formKind == "clientID" {
+		hint = "Enter sign in  Esc back"
+	}
+	lines = append(lines, fg(teal).Render(hint))
+	return strings.Join(lines, "\n")
 }
 
 func (m *model) clientIDForm() tea.Cmd {
@@ -109,7 +144,7 @@ func (m *model) clientIDForm() tea.Cmd {
 	m.ui.clientID = &value
 	m.authClientID = true
 	return m.prepareForm(huh.NewForm(huh.NewGroup(
-		huh.NewInput().Key("client_id").Title("Paste your Spotify Client ID").Description("Redirect URI: "+spotifyRedirectURL).Value(m.ui.clientID).
+		huh.NewInput().Key("client_id").Title("Paste your Spotify Client ID").Value(m.ui.clientID).
 			Validate(func(value string) error {
 				if !validClientID(strings.TrimSpace(value)) {
 					return errors.New("Use the 32-character Client ID from Spotify app settings.")
@@ -123,11 +158,11 @@ func (m *model) openSettings() tea.Cmd {
 	m.ui.draft = &settingsDraft{Preferences: m.ui.prefs, Account: "keep"}
 	return m.prepareForm(huh.NewForm(
 		huh.NewGroup(
-			huh.NewSelect[string]().Title("Playing effect").Description("Ayu Dark · decorative playback indicator").Options(
+			huh.NewSelect[string]().Title("Playing effect").Options(
 				huh.NewOption("Equalizer", "equalizer"), huh.NewOption("Pulse", "pulse"), huh.NewOption("Off", "off"),
 			).Value(&m.ui.draft.Preferences.Effect),
-			huh.NewConfirm().Title("Reduce motion?").Description("Keep indicators static and update progress once per second.").Affirmative("Yes").Negative("No").Value(&m.ui.draft.Preferences.ReducedMotion),
 		),
+		huh.NewGroup(huh.NewConfirm().Title("Reduce motion?").Affirmative("Yes").Negative("No").Value(&m.ui.draft.Preferences.ReducedMotion)),
 		huh.NewGroup(huh.NewSelect[string]().Title("Spotify account").Options(
 			huh.NewOption("Keep current connection", "keep"), huh.NewOption("Reconnect Spotify", "reconnect"), huh.NewOption("Change app client ID", "clientID"),
 		).Value(&m.ui.draft.Account)),

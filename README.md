@@ -30,7 +30,7 @@ go build -o ~/.local/bin/muze .
 - Press `u`, paste an `https://open.spotify.com/track/...` link or `spotify:track:...` URI, then press Enter. A track link also works in the search box.
 - For a one shot command, run `muze -play 'https://open.spotify.com/track/...'`.
 
-Press `p` to list all playlists you own or follow immediately. Use ↑/↓ and Enter to open a playlist, then select a track and press Enter to play it. Press `/` in the list to fuzzy-filter by name or owner; Enter applies the filter, and Enter again opens the selection. Backspace returns to the playlist results with the filter and selection preserved. Tab switches between song and playlist search while typing. The upcoming queue stays visible.
+Press `p` to list all playlists you own or follow immediately. Use ↑/↓ and Enter to open a playlist, then select a track and press Enter to play it. Press `/` in the list to fuzzy-filter by name or owner; Enter applies the filter, and Enter again opens the selection. Esc or Backspace returns to the playlist results with the filter and selection preserved. Tab switches between song and playlist search while typing. The upcoming queue stays visible.
 
 On first use, Spotify may open a browser to grant read access to private and collaborative playlists. Spotify only exposes playlist tracks when you own the playlist or collaborate on it; followed playlists can appear in the list even when their tracks cannot be opened.
 
@@ -72,8 +72,8 @@ Press `?` for contextual keyboard help or `,` for settings. Huh forms let you ch
 | `?` | Show contextual help |
 | `,` | Appearance and account settings |
 | `/` in playlists | Fuzzy-filter the list |
-| Esc | Close picker; quit from player |
-| `q` | Quit when outside a text box; close results |
+| Esc | Go back or close the current screen |
+| `q` | Quit outside text entry |
 | Ctrl+C | Quit |
 
 For scripts, use `muze -status`, `muze -toggle`, `muze -next`, or `muze -previous`. Choose one command per invocation. Commands print the observed Spotify state; when a command produces no observed change, a note is printed to stderr.

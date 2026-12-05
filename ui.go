@@ -26,6 +26,7 @@ type uiState struct {
 	progress         progress.Model
 	help             help.Model
 	showHelp         bool
+	helpOffset       int
 	observedAt       time.Time
 	prefs            preferences
 	form             *huh.Form
@@ -90,16 +91,12 @@ func newPlaylistList(tracks []spotifyTrack) list.Model {
 }
 
 func (m *model) resizePlaylistList() {
-	inner := m.layout()
-	width, height := inner.width, inner.height-6
-	if inner.width < 52 || inner.height < 12 {
-		height = inner.height - 4
-	} else if inner.width > 100 {
-		width = mainPaneWidth(inner.width)
-	} else if height >= 10 {
-		height = max(6, height*2/3)
+	size := m.pickerSize()
+	height := size.height - 1
+	if m.width < 30 || m.height < 10 || m.layout().width < 52 || m.layout().height < 12 {
+		height--
 	}
-	m.ui.playlists.SetSize(max(1, width-4), max(1, height-4))
+	m.ui.playlists.SetSize(max(1, size.width-4), max(1, height))
 }
 
 func (m model) browsingPlaylists() bool {
@@ -206,34 +203,83 @@ func playbackBinding(c command) key.Binding {
 	}
 	return key.NewBinding(key.WithKeys(c.keys...), key.WithHelp(strings.Join(c.keys, "/"), label))
 }
-func (m model) helpContent(width int) string {
-	playback := []key.Binding{}
-	for _, c := range commands {
-		playback = append(playback, playbackBinding(c))
+func (m model) helpGroups() [][]key.Binding {
+	binding := func(keys, description string) key.Binding {
+		return key.NewBinding(key.WithHelp(keys, description))
 	}
-	groups := [][]key.Binding{playback, {uiKeys.Search, uiKeys.Playlists, uiKeys.URL, uiKeys.Refresh}, {uiKeys.Settings, uiKeys.Reconnect, uiKeys.Help, uiKeys.Quit}}
-	if m.picker != pickerClosed {
-		groups = append(groups, []key.Binding{
-			key.NewBinding(key.WithKeys("up", "down", "j", "k"), key.WithHelp("↑/↓ j/k", "choose")),
-			key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "open/play")),
-			key.NewBinding(key.WithKeys("backspace"), key.WithHelp("backspace", "playlists")),
-			key.NewBinding(key.WithKeys("esc"), key.WithHelp("esc", "close picker")),
-		})
+	switch {
+	case m.typing():
+		submit := strings.ToLower(pickerLabels[m.picker].enter)
+		keys := []key.Binding{binding("enter", submit), binding("esc", "back")}
+		if m.picker != pickerLink {
+			keys = append(keys, binding("tab", "songs / playlists"))
+		}
+		return [][]key.Binding{keys}
+	case m.picker == pickerResults:
+		keys := []key.Binding{binding("↑/↓ j/k", "move"), binding("esc", "back")}
+		if m.resultKind == playlistResults {
+			keys = append(keys, binding("enter", "open playlist"), binding("/", "filter"), binding("p", "reload playlists"))
+		} else {
+			keys = append(keys, binding("enter", "play track"), uiKeys.Search)
+		}
+		return [][]key.Binding{keys, {uiKeys.Quit}}
+	default:
+		var playback []key.Binding
+		for _, c := range commands {
+			playback = append(playback, playbackBinding(c))
+		}
+		return [][]key.Binding{playback,
+			{uiKeys.Search, uiKeys.Playlists, uiKeys.URL, uiKeys.Refresh},
+			{uiKeys.Settings, uiKeys.Reconnect, uiKeys.Help, uiKeys.Quit}}
 	}
+}
+
+func (m model) helpRows(width int) []string {
 	h := m.ui.help
 	h.SetWidth(width)
-	return fg(amber).Bold(true).Render("MUZE / HELP") + "\n\n" + h.View(helpKeys{groups}) + "\n\n" + fg(muted).Render("? or Esc to close")
+	groups := m.helpGroups()
+	if width >= 62 {
+		return strings.Split(h.View(helpKeys{groups}), "\n")
+	}
+	var rows []string
+	for _, group := range groups {
+		for _, binding := range group {
+			rows = append(rows, h.ShortHelpView([]key.Binding{binding}))
+		}
+	}
+	return rows
+}
+
+func (m model) helpWindow() (rows []string, visible int) {
+	width, height := modalSize(m.width, m.height)
+	return m.helpRows(width), max(1, height-2)
+}
+
+func (m model) helpContent() string {
+	rows, visible := m.helpWindow()
+	start := min(m.ui.helpOffset, max(0, len(rows)-visible))
+	footer := "Esc back"
+	if len(rows) > visible {
+		footer = "↑↓ scroll  Esc back"
+	}
+	return strings.Join(append(append([]string{fg(amber).Bold(true).Render("MUZE / HELP")}, rows[start:min(len(rows), start+visible)]...), fg(muted).Render(footer)), "\n")
+}
+
+func modalSize(width, height int) (int, int) {
+	if width < 52 || height < 16 {
+		return max(1, width), max(1, height)
+	}
+	return min(70, width-8), height - 6
 }
 
 func modal(content string, width, height int) string {
-	inner := max(1, min(70, width-8))
-	limit := max(1, height-6)
+	inner, limit := modalSize(width, height)
 	lines := strings.Split(content, "\n")
 	if len(lines) > limit {
 		lines = append(lines[:max(0, limit-1)], lines[len(lines)-1])
 	}
 	content = fitScreen(strings.Join(lines, "\n"), inner, limit)
-	if width < 30 || height < 10 {
+	if width < 52 || height < 16 {
 		return fitScreen(content, width, height)
 	}
 	box := lipgloss.NewStyle().Width(inner).Padding(1, 2).Border(lipgloss.RoundedBorder()).BorderForegroundBlend(amber, teal).Background(deep).Render(content)

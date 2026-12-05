@@ -30,9 +30,9 @@ func checkStartupAuth() error {
 func (m model) updateAuth(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 
 	switch msg.String() {
-	case "q", "esc":
+	case "q":
 		return m, tea.Quit
-	case "s":
+	case "s", "esc":
 		if m.authChecking || m.authorizing {
 			return m, nil
 		}
@@ -50,31 +50,21 @@ func (m model) updateAuth(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 }
 
 func (m model) authContent(width int) string {
-	lines := []string{
-		fg(amber).Bold(true).Render("● MUZE"), "",
-		fg(white).Bold(true).Render("CONNECT SPOTIFY"), "",
-		"Sign in once. Muze remembers your connection.", "",
-	}
+	lines := []string{fg(amber).Bold(true).Render("CONNECT SPOTIFY")}
 	switch {
 	case m.authChecking:
-		lines = append(lines, m.loadingLabel("Checking your saved Spotify connection..."))
+		lines = append(lines, m.loadingLabel("Checking saved connection…"))
 	case m.authorizing:
-		lines = append(lines, m.loadingLabel("Opening Spotify sign-in in your browser..."), "Approve access, then return here.", "Your token is saved automatically.", "", "Q QUIT")
-
+		lines = append(lines, m.loadingLabel("Opening Spotify sign-in in your browser..."), "Approve access in Spotify.", "Your token is saved automatically.", "Q QUIT")
 	default:
-		lines = append(lines,
-			fg(green).Bold(true).Render("ENTER RETRY   S SKIP   Q QUIT"), "",
-			"If needed, we'll ask you to paste your Client ID here.", "",
-			"Register this redirect URI in your Spotify app:",
-			spotifyRedirectURL,
-		)
+		if m.errorText != "" {
+			lines = append(lines, fg(amber).Render(clip(m.errorText, width)))
+		} else {
+			lines = append(lines, "Sign in to use your library.")
+		}
+		lines = append(lines, fg(teal).Render("Enter retry  S skip  Q quit"))
 	}
-	if m.errorText != "" {
-		lines = append(lines, "", fg(amber).Render(m.errorText))
-	}
-	for i := range lines {
-		lines[i] = clip(lines[i], width)
-	}
+
 	return strings.Join(lines, "\n")
 }
 
