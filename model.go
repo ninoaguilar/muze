@@ -74,6 +74,7 @@ type model struct {
 	searchID                  int
 	queue                     queueState
 	authScreen, authChecking  bool
+	authClientID              bool
 }
 
 func newModel() model {
@@ -226,8 +227,8 @@ func (m model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 		// Open browser sign-in once per startup when credentials are absent or
 		// rejected. Failures stay on screen for an explicit retry.
 		if errors.Is(msg.err, errNotConnected) || errors.Is(msg.err, errReconnect) {
-			m.authorizing = true
-			return m, connect()
+			cmd := m.beginSignIn()
+			return m, cmd
 		}
 		m.errorText = msg.err.Error()
 	case authMsg:
@@ -253,7 +254,7 @@ func (m model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	default:
 		// Forward cursor blink messages as well as keystrokes to the text input.
-		if m.typing() {
+		if m.typing() || m.authClientID {
 			var cmd tea.Cmd
 			m.input, cmd = m.input.Update(message)
 			return m, cmd

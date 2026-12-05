@@ -15,7 +15,7 @@ go build -o muze .
 ./muze
 ```
 
-On startup, muze checks and refreshes your saved Spotify connection. If sign-in is needed, it automatically opens Spotify authorization in your browser. Approve access; muze captures and privately saves the token, then opens the player. Future launches reuse the saved connection. If sign-in fails or is cancelled, press Enter to retry or `s` to continue with desktop playback controls only. A Spotify app client ID must be configured once as described below; no token copying is needed.
+On startup, muze checks and refreshes your saved Spotify connection. If you haven't configured a client ID, paste it into the startup screen and press Enter. Muze saves it and opens Spotify authorization in your browser. Approve access; muze captures and privately saves the token, then opens the player. Future launches reuse the saved connection. If sign-in fails or is cancelled, press Enter to retry or `s` to continue with desktop playback controls only. No config-file editing or token copying is needed.
 
 To install into a directory on your PATH:
 
@@ -38,7 +38,7 @@ To set up search, register your Spotify developer app with this redirect URI:
 http://127.0.0.1:19872/login
 ```
 
-Put your app's client ID in `~/.config/muze/config.json`:
+Paste your app's client ID into Muze's startup screen. It saves the configuration automatically. Alternatively, create `~/.config/muze/config.json` yourself:
 
 ```json
 {"client_id":"YOUR_SPOTIFY_CLIENT_ID"}

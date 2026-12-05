@@ -13,6 +13,7 @@ import (
 
 func TestStartupWithoutTokenShowsAuth(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
+	t.Setenv("MUZE_SPOTIFY_CLIENT_ID", "test-id")
 	m := newModel()
 	updated, cmd := m.Update(m.Init()())
 	m = updated.(model)
@@ -41,6 +42,48 @@ func TestStartupWithoutTokenShowsAuth(t *testing.T) {
 	updated, cmd = m.Update(authMsg{})
 	if updated.(model).authScreen || cmd == nil {
 		t.Fatal("successful sign-in should open player and start polling")
+	}
+}
+
+func TestMissingClientIDPromptsAndStoresInput(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("MUZE_SPOTIFY_CLIENT_ID", "")
+	m := newModel()
+	updated, _ := m.Update(m.Init()())
+	m = updated.(model)
+	if !m.authClientID || m.authorizing || !strings.Contains(m.render(), "Paste your Spotify Client ID") {
+		t.Fatal("missing client ID should focus the setup field")
+	}
+	// Setup captures letters used as shortcuts rather than quitting or skipping.
+	updated, _ = m.Update(tea.KeyPressMsg{Code: 'c', Text: "c"})
+	m = updated.(model)
+	if m.input.Value() != "c" {
+		t.Fatal("setup did not accept typing")
+	}
+	updated, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	m = updated.(model)
+	if cmd != nil || !m.authClientID || m.errorText == "" {
+		t.Fatal("invalid ID was accepted")
+	}
+	const clientID = "0123456789abcdef0123456789abcdef"
+	m.input.SetValue("")
+	updated, _ = m.Update(tea.PasteMsg{Content: clientID})
+	m = updated.(model)
+	if m.input.Value() != clientID {
+		t.Fatal("client ID paste was not captured")
+	}
+	updated, cmd = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	m = updated.(model)
+	if cmd == nil || !m.authorizing || m.authClientID {
+		t.Fatal("valid ID did not start save and sign-in")
+	}
+	// Verify persistence separately so the test never launches a real browser.
+	if err := saveClientID(clientID); err != nil {
+		t.Fatal(err)
+	}
+	config, err := spotifyOAuthConfig()
+	if err != nil || config.ClientID != clientID {
+		t.Fatalf("saved config = %v, %v", config, err)
 	}
 }
 
