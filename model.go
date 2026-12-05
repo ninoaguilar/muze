@@ -223,9 +223,13 @@ func (m model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 			m.authScreen = false
 			return m, tea.Batch(m.startPoll(), tick())
 		}
-		if !errors.Is(msg.err, errNotConnected) {
-			m.errorText = msg.err.Error()
+		// Open browser sign-in once per startup when credentials are absent or
+		// rejected. Failures stay on screen for an explicit retry.
+		if errors.Is(msg.err, errNotConnected) || errors.Is(msg.err, errReconnect) {
+			m.authorizing = true
+			return m, connect()
 		}
+		m.errorText = msg.err.Error()
 	case authMsg:
 		m.authorizing = false
 		if msg.err != nil {

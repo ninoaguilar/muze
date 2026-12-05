@@ -16,23 +16,27 @@ func TestStartupWithoutTokenShowsAuth(t *testing.T) {
 	m := newModel()
 	updated, cmd := m.Update(m.Init()())
 	m = updated.(model)
-	if !m.authScreen || m.authChecking || cmd != nil {
-		t.Fatal("missing token should show sign-in without starting playback polling")
+	if !m.authScreen || m.authChecking || !m.authorizing || cmd == nil {
+		t.Fatal("missing token should automatically start browser sign-in")
 	}
 	view := ansi.Strip(m.render())
-	for _, label := range []string{"CONNECT SPOTIFY", "ENTER SIGN IN", "S SKIP", "config.json"} {
+	for _, label := range []string{"CONNECT SPOTIFY", "Opening Spotify sign-in", "token is saved automatically"} {
 		if !strings.Contains(view, label) {
 			t.Errorf("auth screen missing %q", label)
 		}
 	}
-	updated, cmd = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
-	if !updated.(model).authorizing || cmd == nil {
-		t.Fatal("enter did not start sign-in")
+	updated, duplicate := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if duplicate != nil {
+		t.Fatal("enter launched duplicate sign-in while waiting")
 	}
 	updated, _ = updated.(model).Update(authMsg{err: errors.New("Sign-in cancelled")})
 	m = updated.(model)
 	if !m.authScreen || m.authorizing || !strings.Contains(m.render(), "Sign-in cancelled") {
 		t.Fatal("failed sign-in should remain retryable")
+	}
+	updated, cmd = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if !updated.(model).authorizing || cmd == nil {
+		t.Fatal("enter did not retry sign-in")
 	}
 	updated, cmd = m.Update(authMsg{})
 	if updated.(model).authScreen || cmd == nil {

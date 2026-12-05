@@ -49,17 +49,16 @@ func (m model) authContent(width int) string {
 	lines := []string{
 		fg(amber).Bold(true).Render("● MUZE"), "",
 		fg(white).Bold(true).Render("CONNECT SPOTIFY"), "",
-		"Sign in to search music and see your upcoming queue.",
-		"Playback uses the Spotify desktop app on this Mac.", "",
+		"Sign in once. Muze remembers your connection.", "",
 	}
 	switch {
 	case m.authChecking:
 		lines = append(lines, "Checking your saved Spotify connection...")
 	case m.authorizing:
-		lines = append(lines, "Finish signing in in your browser.", "Waiting for Spotify...", "", "Q QUIT")
+		lines = append(lines, "Opening Spotify sign-in in your browser...", "Approve access, then return here.", "Your token is saved automatically.", "", "Q QUIT")
 	default:
 		lines = append(lines,
-			fg(green).Bold(true).Render("ENTER SIGN IN   S SKIP   Q QUIT"), "",
+			fg(green).Bold(true).Render("ENTER RETRY   S SKIP   Q QUIT"), "",
 			"First time? Set your Spotify app client ID in:",
 			"~/.config/muze/config.json",
 			`{"client_id":"YOUR_SPOTIFY_CLIENT_ID"}`, "",

@@ -15,7 +15,7 @@ go build -o muze .
 ./muze
 ```
 
-On startup, muze checks and refreshes your saved Spotify connection. If no connection is available, an authentication screen appears. Press Enter to sign in in your browser, or `s` to continue with desktop playback controls only. If sign-in fails or is cancelled, the screen stays open so you can retry. Configure your Spotify app client ID below before signing in.
+On startup, muze checks and refreshes your saved Spotify connection. If sign-in is needed, it automatically opens Spotify authorization in your browser. Approve access; muze captures and privately saves the token, then opens the player. Future launches reuse the saved connection. If sign-in fails or is cancelled, press Enter to retry or `s` to continue with desktop playback controls only. A Spotify app client ID must be configured once as described below; no token copying is needed.
 
 To install into a directory on your PATH:
 
