@@ -381,7 +381,7 @@ func (m model) updateBrowse(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	}
 	switch key {
 	case "p":
-		return m, m.openPicker(pickerPlaylists)
+		return m, m.listPlaylists()
 	case "backspace":
 		if m.picker == pickerResults && m.resultKind == playlistTrackResults {
 			m.searchID++

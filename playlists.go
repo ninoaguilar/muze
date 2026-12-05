@@ -32,6 +32,20 @@ type libraryMsg struct {
 	err   error
 }
 
+func (m *model) listPlaylists() tea.Cmd {
+	m.input.Blur()
+	m.picker = pickerResults
+	m.resultKind = playlistResults
+	m.query, m.playlistQuery = "", ""
+	m.results = nil
+	m.selected = 0
+	m.searching = true
+	m.searchID++
+	m.errorText = ""
+	m.note = "Loading your playlists..."
+	return searchLibrary("", m.searchID)
+}
+
 func libraryError(code int) error {
 	switch code {
 	case http.StatusUnauthorized:

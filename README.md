@@ -30,7 +30,7 @@ go build -o ~/.local/bin/muze .
 - Press `u`, paste an `https://open.spotify.com/track/...` link or `spotify:track:...` URI, then press Enter. A track link also works in the search box.
 - For a one shot command, run `muze -play 'https://open.spotify.com/track/...'`.
 
-Press `p` to search **your playlists** by name or owner. Leave the search empty and press Enter to browse all playlists you own or follow. Use ↑/↓ and Enter to open a playlist, then select a track and press Enter to play it. Backspace returns to the playlist results. Tab switches between song and playlist search while typing. The upcoming queue stays visible.
+Press `p` to list all playlists you own or follow immediately. Use ↑/↓ and Enter to open a playlist, then select a track and press Enter to play it. Backspace returns to the playlist results. Tab switches between song and playlist search while typing. The upcoming queue stays visible.
 
 On first use, Spotify may open a browser to grant read access to private and collaborative playlists. Spotify only exposes playlist tracks when you own the playlist or collaborate on it; followed playlists can appear in the list even when their tracks cannot be opened.
 
@@ -59,7 +59,7 @@ You can also set `MUZE_SPOTIFY_CLIENT_ID`. No client secret is needed; sign-in u
 | Left arrow | Previous track |
 | `+` / `-` | Raise or lower volume |
 | `s` | Search Spotify |
-| `p` | Search your playlists |
+| `p` | List your playlists |
 | `u` | Paste a track URL |
 | `c` | Reconnect Spotify search |
 | `r` | Refresh player |

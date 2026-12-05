@@ -80,16 +80,13 @@ func TestPlaylistPermissionErrors(t *testing.T) {
 
 func TestPlaylistNavigationAndTrackSelection(t *testing.T) {
 	m := queuedModel(155, 28)
-	updated, _ := m.Update(tea.KeyPressMsg{Code: 'p', Text: "p"})
+	updated, cmd := m.Update(tea.KeyPressMsg{Code: 'p', Text: "p"})
 	m = updated.(model)
-	if m.picker != pickerPlaylists || !m.typing() || !strings.Contains(ansi.Strip(m.render()), "UP NEXT") {
-		t.Fatal("playlist search should open beside the queue")
+	if m.picker != pickerResults || m.typing() || !strings.Contains(ansi.Strip(m.render()), "UP NEXT") {
+		t.Fatal("playlist list should open beside the queue without text entry")
 	}
-	// An empty query lists the complete library.
-	updated, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
-	m = updated.(model)
 	if cmd == nil || !m.searching || m.resultKind != playlistResults {
-		t.Fatal("blank playlist query should browse all playlists")
+		t.Fatal("P should immediately load the complete library")
 	}
 	item := spotifyTrack{URI: "spotify:playlist:" + testID, Name: "My Playlist", Artist: "Me"}
 	updated, _ = m.Update(libraryMsg{id: m.searchID, kind: playlistResults, items: []spotifyTrack{item}})

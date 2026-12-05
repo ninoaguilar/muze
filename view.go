@@ -304,7 +304,7 @@ func (m model) homeLines(width, height int) []string {
 	} else if m.picker == pickerResults {
 		controls = "↑/↓ CHOOSE   ENTER PLAY   S NEW SEARCH   ESC CLOSE"
 		if m.resultKind == playlistResults {
-			controls = "↑/↓ CHOOSE   ENTER OPEN   P SEARCH PLAYLISTS   ESC CLOSE"
+			controls = "↑/↓ CHOOSE   ENTER OPEN   P RELOAD   ESC CLOSE"
 		}
 		if m.resultKind == playlistTrackResults {
 			controls = "↑/↓ CHOOSE   ENTER PLAY   BACKSPACE PLAYLISTS   ESC CLOSE"
@@ -354,7 +354,7 @@ func (m model) pickerContent(width, height int) []string {
 		title = fmt.Sprintf("› FIND MUSIC / %d RESULTS", len(m.results))
 		if m.resultKind == playlistResults {
 			title = fmt.Sprintf("› MY PLAYLISTS / %d RESULTS", len(m.results))
-			labels.footer = "↑/↓ CHOOSE   ENTER OPEN   P SEARCH PLAYLISTS"
+			labels.footer = "↑/↓ CHOOSE   ENTER OPEN   P RELOAD"
 		}
 		if m.resultKind == playlistTrackResults {
 			title = "› PLAYLIST / " + m.playlistName
@@ -365,6 +365,9 @@ func (m model) pickerContent(width, height int) []string {
 	subtitle := labels.subtitle
 	if m.picker == pickerResults {
 		subtitle = "SEARCH / " + m.query
+		if m.resultKind == playlistResults && m.query == "" {
+			subtitle = "YOUR SPOTIFY LIBRARY"
+		}
 		if m.resultKind == playlistTrackResults {
 			subtitle = fmt.Sprintf("%d TRACKS / SPOTIFY", len(m.results))
 		}
@@ -394,7 +397,7 @@ func (m model) pickerContent(width, height int) []string {
 	} else if len(m.results) == 0 {
 		put(4, "No tracks found. Press S to try again.", subtle)
 		if m.resultKind == playlistResults {
-			put(4, "No playlists found. Press P to search again.", subtle)
+			put(4, "No playlists found. Press P to reload.", subtle)
 		}
 	} else {
 		visible := min(len(m.results), max(1, (height-4)/2))
