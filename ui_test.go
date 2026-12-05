@@ -85,6 +85,54 @@ func TestPlaybackAnimationUsesSparePlayerSpace(t *testing.T) {
 	}
 }
 
+func TestSpectrumFitsEntireWidth(t *testing.T) {
+	m := playingModel()
+	m.ui.prefs = preferences{Effect: "equalizer"}
+	for i := range m.ui.bars {
+		m.ui.bars[i] = 1
+	}
+	for _, width := range []int{64, 80, 100, 155, 196} {
+		lines := make([]string, 24)
+		m.drawPlayingEffect(lines, width)
+		for _, line := range lines {
+			plain := ansi.Strip(line)
+			if strings.Contains(plain, "…") || ansi.StringWidth(line) > width {
+				t.Fatalf("spectrum overflows at width %d: %q", width, plain)
+			}
+		}
+	}
+}
+
+func TestAccentedTrackUsesLargeTitle(t *testing.T) {
+	if title, _ := displayHeadline("Sueña", 80); title == nil {
+		t.Fatal("accented title fell back to the small card")
+	}
+}
+
+func TestSingleColumnPlayerStaysCompactWhenResized(t *testing.T) {
+	for _, height := range []int{18, 24, 32, 45} {
+		m := queuedModel(90, height)
+		m.ui.prefs.Effect = "off"
+		lines := m.hero(86, height-10)
+		if len(lines) < 5 {
+			t.Fatalf("height %d: too few player rows", height)
+		}
+		plain := ansi.Strip(strings.Join(lines, "\n"))
+		for _, want := range []string{"NOW PLAYING", m.status.Artist, m.status.Album} {
+			if !strings.Contains(plain, want) {
+				t.Errorf("height %d should contain %q", height, want)
+			}
+		}
+		last := ansi.Strip(lines[len(lines)-1])
+		if !strings.Contains(last, "UP NEXT") || !strings.Contains(last, "Upcoming Song") {
+			t.Errorf("height %d lost queue preview: %q", height, last)
+		}
+		if strings.Contains(ansi.Strip(strings.Join(lines, "\n")), "SPOTIFY QUEUE") {
+			t.Errorf("height %d expanded the queue", height)
+		}
+	}
+}
+
 func TestVisualProgressDoesNotMutateSpotifyState(t *testing.T) {
 	m := playingModel()
 	m.ui.prefs.ReducedMotion = false

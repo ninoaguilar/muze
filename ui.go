@@ -163,8 +163,8 @@ func (m model) drawPlayingEffect(lines []string, width int) {
 
 	rows := min(9, height-11)
 	top := max(firstFreeRow, (height-rows)/2)
-	count := min(spectrumBands, max(1, (width-4)/2))
-	barWidth := max(1, (width-4)/count-1)
+	available := width - 4
+	count := min(spectrumBands, (available+1)/2)
 	levels := []rune(" ▁▂▃▄▅▆▇█")
 	colors := []color.Color{teal, teal, lipgloss.Color("#8ADAB1"), green}
 	for row := 0; row < rows; row++ {
@@ -172,12 +172,12 @@ func (m model) drawPlayingEffect(lines []string, width int) {
 		for i := 0; i < count; i++ {
 			value := m.ui.bars[i*spectrumBands/count]
 			if i > 0 {
-				line.WriteString("  ")
+				line.WriteString(" ")
 			}
 			// Eighths of a cell keep the tops of the bars moving smoothly.
 			units := int(math.Round(value * float64(rows*8)))
 			fill := min(8, max(0, units-(rows-row-1)*8))
-			line.WriteString(strings.Repeat(string(levels[fill]), barWidth))
+			line.WriteRune(levels[fill])
 		}
 		color := colors[min(len(colors)-1, (rows-row-1)*len(colors)/rows)]
 		lines[top+row] = center(fg(color).Render(line.String()), width)

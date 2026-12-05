@@ -95,7 +95,7 @@ func (m model) feedback() string {
 	if m.ui.audio != nil {
 		_, err := m.ui.audio.snapshot()
 		if err != nil {
-			return "Audio visualizer unavailable: " + err.Error()
+			return "Visualizer: " + err.Error()
 		}
 	}
 	return m.note
@@ -159,7 +159,9 @@ func (m model) heroInfo(width, height int) []string {
 	}
 	subtle := fg(muted)
 	lines[0] = center(fg(teal).Bold(true).Render("NOW PLAYING")+subtle.Render(" / SPOTIFY DESKTOP"), width)
-	m.drawPlayingEffect(lines, width)
+	if m.width >= 100 && m.height >= 23 {
+		m.drawPlayingEffect(lines, width)
+	}
 	if height >= 10 && width >= 58 {
 		if title, remainder := displayHeadline(m.trackName(), width-2); title != nil {
 			start := 1
@@ -232,16 +234,35 @@ func (m model) queuePreview(width int) string {
 	return clip(fg(amber).Bold(true).Render("UP NEXT  ")+fg(white).Render(status), width)
 }
 
+// Keep the single-column player consistent as the terminal grows taller.
+func (m model) compactHeroInfo(width, height int) []string {
+	lines := make([]string, max(0, height))
+	if height == 0 {
+		return lines
+	}
+	if height >= 10 && width >= 58 {
+		if title, _ := displayHeadline(m.trackName(), width-2); title != nil {
+			return m.heroInfo(width, height)
+		}
+	}
+	lines[0] = center(fg(teal).Bold(true).Render("NOW PLAYING")+fg(muted).Render(" / SPOTIFY DESKTOP"), width)
+	for i, value := range []string{m.trackName(), m.status.Artist, m.status.Album} {
+		if i+1 < height {
+			lines[i+1] = center(fg(white).Render(clip(value, width)), width)
+		}
+	}
+	if m.width >= 100 && m.height >= 23 {
+		m.drawPlayingEffect(lines, width)
+	}
+	return lines
+}
+
 func (m model) hero(width, height int) []string {
 	if !splitPanes(width, height) {
 		if m.picker != pickerClosed {
 			return append(m.pickerContent(width, height-1), m.queuePreview(width))
 		}
-		if height < 12 {
-			return append(m.heroInfo(width, height-1), m.queuePreview(width))
-		}
-		queueHeight := max(4, height/3)
-		return append(m.heroInfo(width, height-queueHeight), m.queuePanel(width, queueHeight)...)
+		return append(m.compactHeroInfo(width, height-1), m.queuePreview(width))
 	}
 	sw, mw := sidePanelWidth(width), mainPaneWidth(width)
 	main := m.heroInfo(mw, height)
@@ -541,6 +562,7 @@ func (m model) render() string {
 func (m model) View() tea.View {
 	view := tea.NewView(m.render())
 	view.AltScreen = true
+	view.BackgroundColor = deep
 	view.WindowTitle = "muze"
 	return view
 }

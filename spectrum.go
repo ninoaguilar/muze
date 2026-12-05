@@ -12,7 +12,7 @@ import (
 	"sync"
 )
 
-const spectrumBands = 48
+const spectrumBands = 150
 
 // audioSpectrum owns a CAVA child process and exposes its latest complete frame.
 type audioSpectrum struct {
@@ -53,6 +53,7 @@ func (s *audioSpectrum) stop() {
 		s.cancel = nil
 		s.started = false
 		s.values = [spectrumBands]float64{}
+		s.err = nil
 	}
 }
 
@@ -65,30 +66,30 @@ func (s *audioSpectrum) snapshot() ([spectrumBands]float64, error) {
 func (s *audioSpectrum) capture(ctx context.Context) {
 	file, err := os.CreateTemp("", "muze-cava-*.conf")
 	if err != nil {
-		s.fail(err)
+		s.fail(ctx, err)
 		return
 	}
 	defer os.Remove(file.Name())
-	config := "[general]\nframerate = 25\nbars = 48\n[input]\nmethod = coreaudio\nsource = tap\n[output]\nmethod = raw\nraw_target = /dev/stdout\ndata_format = ascii\nascii_max_range = 1000\nchannels = mono\n"
+	config := fmt.Sprintf("[general]\nframerate = 25\nbars = %d\n[input]\nmethod = coreaudio\nsource = tap\n[output]\nmethod = raw\nraw_target = /dev/stdout\ndata_format = ascii\nascii_max_range = 1000\nchannels = mono\n", spectrumBands)
 	if _, err = io.WriteString(file, config); err != nil {
 		file.Close()
-		s.fail(err)
+		s.fail(ctx, err)
 		return
 	}
 	if err = file.Close(); err != nil {
-		s.fail(err)
+		s.fail(ctx, err)
 		return
 	}
 	cmd := exec.CommandContext(ctx, "cava", "-p", file.Name())
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
-		s.fail(err)
+		s.fail(ctx, err)
 		return
 	}
 	var stderr strings.Builder
 	cmd.Stderr = &stderr
 	if err = cmd.Start(); err != nil {
-		s.fail(fmt.Errorf("start CAVA: %w", err))
+		s.fail(ctx, fmt.Errorf("start CAVA: %w (install with brew install cava)", err))
 		return
 	}
 	scanner := bufio.NewScanner(stdout)
@@ -98,12 +99,14 @@ func (s *audioSpectrum) capture(ctx context.Context) {
 		}
 		line := scanner.Text()
 		if strings.Contains(strings.ToLower(line), "permissions missing") {
-			s.fail(fmt.Errorf("allow system audio recording for your terminal in macOS settings"))
+			s.fail(ctx, fmt.Errorf("allow system audio recording for your terminal in macOS settings"))
 		}
 		if values, ok := parseSpectrumFrame(line); ok {
 			s.mu.Lock()
-			s.values = values
-			s.err = nil
+			if ctx.Err() == nil {
+				s.values = values
+				s.err = nil
+			}
 			s.mu.Unlock()
 		}
 	}
@@ -113,7 +116,7 @@ func (s *audioSpectrum) capture(ctx context.Context) {
 		return
 	}
 	if scanErr != nil {
-		s.fail(scanErr)
+		s.fail(ctx, scanErr)
 		return
 	}
 	if waitErr != nil {
@@ -123,14 +126,27 @@ func (s *audioSpectrum) capture(ctx context.Context) {
 			if detail == "" {
 				detail = waitErr.Error()
 			}
-			s.fail(fmt.Errorf("audio capture: %s", detail))
+			s.fail(ctx, spectrumError(detail))
 		}
 		return
 	}
-	s.fail(fmt.Errorf("audio capture stopped"))
+	s.fail(ctx, fmt.Errorf("audio capture stopped"))
 }
 
-func (s *audioSpectrum) fail(err error) { s.mu.Lock(); defer s.mu.Unlock(); s.err = err }
+func (s *audioSpectrum) fail(ctx context.Context, err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if ctx.Err() == nil {
+		s.err = err
+	}
+}
+
+func spectrumError(detail string) error {
+	if strings.Contains(strings.ToLower(detail), "permissions missing") {
+		return fmt.Errorf("allow system audio recording for your terminal in macOS settings, then restart Muze")
+	}
+	return fmt.Errorf("audio capture: %s", detail)
+}
 
 func parseSpectrumFrame(frame string) ([spectrumBands]float64, bool) {
 	var values [spectrumBands]float64

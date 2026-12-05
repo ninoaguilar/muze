@@ -1,6 +1,8 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"strings"
 	"testing"
 )
@@ -15,5 +17,19 @@ func TestParseSpectrumFrame(t *testing.T) {
 		if _, ok := parseSpectrumFrame(invalid); ok {
 			t.Errorf("accepted invalid frame %q", invalid)
 		}
+	}
+}
+
+func TestSpectrumPermissionErrorAndCancelledCapture(t *testing.T) {
+	err := spectrumError("ERROR: AudioTap permissions missing! requesting...\nPlease add ghostty")
+	if !strings.Contains(err.Error(), "allow system audio recording") {
+		t.Fatalf("permission error was not explained: %v", err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	s := &audioSpectrum{started: true, cancel: cancel}
+	s.stop()
+	s.fail(ctx, errors.New("stale failure"))
+	if _, err := s.snapshot(); err != nil {
+		t.Fatalf("stopped capture overwrote current state: %v", err)
 	}
 }
