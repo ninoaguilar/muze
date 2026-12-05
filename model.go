@@ -61,6 +61,7 @@ var pickerLabels = map[pickerMode]pickerText{
 }
 
 type model struct {
+	ui                          uiState
 	player                      player
 	status                      spotifyStatus
 	loaded, busy, polling       bool
@@ -88,7 +89,16 @@ func newModel() model {
 	input.Prompt = "› "
 	input.Placeholder = pickerLabels[pickerSearch].placeholder
 	input.CharLimit = 300
-	return model{player: osascriptPlayer{}, width: 80, height: 24, input: input, authScreen: true, authChecking: true, note: "Live from the Spotify desktop app"}
+	styles := input.Styles()
+	styles.Focused.Text = fg(white)
+	styles.Focused.Prompt = fg(teal)
+	styles.Focused.Placeholder = fg(muted)
+	styles.Blurred.Text = fg(white)
+	styles.Blurred.Prompt = fg(teal)
+	styles.Blurred.Placeholder = fg(muted)
+	styles.Cursor.Color = green
+	input.SetStyles(styles)
+	return model{ui: newUI(), player: osascriptPlayer{}, width: 80, height: 24, input: input, authScreen: true, authChecking: true, note: "Live from the Spotify desktop app"}
 }
 func pollStatus(p player, generation int) tea.Cmd {
 	return func() tea.Msg { status, err := p.Status(); return statusMsg{generation, status, err} }
@@ -122,7 +132,7 @@ func loadQueue(uri string) tea.Cmd {
 	}
 }
 func (m model) Init() tea.Cmd {
-	return func() tea.Msg { return startupAuthMsg{err: checkStartupAuth()} }
+	return tea.Batch(func() tea.Msg { return startupAuthMsg{err: checkStartupAuth()} }, animationTick(m.ui.prefs.ReducedMotion))
 }
 func (m model) typing() bool {
 	return m.picker == pickerSearch || m.picker == pickerLink || m.picker == pickerPlaylists
@@ -164,13 +174,59 @@ func (m *model) beginTrack(uri string) tea.Cmd {
 }
 func (m *model) startPoll() tea.Cmd { m.polling = true; return pollStatus(m.player, m.generation) }
 func (m model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
+	if m.ui.form != nil {
+		switch message.(type) {
+		case animationMsg, tickMsg, statusMsg, actionMsg, searchMsg, libraryMsg, authMsg, queueMsg, startupAuthMsg, settingsSavedMsg:
+			// Background events continue while a form is open.
+		default:
+			if key, ok := message.(tea.KeyPressMsg); ok && key.String() == "ctrl+c" {
+				return m, tea.Quit
+			}
+			if size, ok := message.(tea.WindowSizeMsg); ok {
+				m.width, m.height = size.Width, size.Height
+				m.ui.form.WithWidth(max(12, min(62, m.width-12))).WithHeight(max(5, m.height-10))
+			}
+			return m.updateForm(message)
+		}
+	}
 	switch msg := message.(type) {
+	case animationMsg:
+		m.animate()
+		return m, animationTick(m.ui.prefs.ReducedMotion)
+	case settingsSavedMsg:
+		if msg.err != nil {
+			m.errorText = "Could not save settings: " + msg.err.Error()
+			return m, nil
+		}
+		m.ui.prefs = msg.prefs
+		m.note = "Settings saved"
+		if msg.account == "clientID" {
+			m.authScreen = true
+			return m, m.clientIDForm()
+		}
+		if msg.account == "reconnect" {
+			m.authorizing = true
+			m.note = "Opening Spotify sign-in in your browser..."
+			return m, connect()
+		}
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
 		m.input.SetWidth(m.inputWidth())
+		m.resizePlaylistList()
 	case tea.KeyPressMsg:
 		if msg.String() == "ctrl+c" {
 			return m, tea.Quit
+		}
+		if m.ui.showHelp {
+			if msg.String() == "?" || msg.String() == "esc" {
+				m.ui.showHelp = false
+			}
+			return m, nil
+		}
+		if m.browsingPlaylists() && m.ui.playlists.SettingFilter() {
+			var cmd tea.Cmd
+			m.ui.playlists, cmd = m.ui.playlists.Update(msg)
+			return m, cmd
 		}
 		if m.authScreen {
 			return m.updateAuth(msg)
@@ -195,6 +251,7 @@ func (m model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 		m.statusErr = msg.err
 		if msg.err == nil {
 			m.status = msg.status
+			m.ui.observedAt = time.Now()
 			m.loaded = true
 			if m.status.URL != m.queue.uri {
 				m.queue = queueState{uri: m.queue.uri, at: m.queue.at}
@@ -214,6 +271,7 @@ func (m model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		m.status = msg.status
+		m.ui.observedAt = time.Now()
 		m.loaded = true
 		m.statusErr = nil
 		m.errorText = ""
@@ -248,6 +306,8 @@ func (m model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 		m.errorText = ""
 		if msg.kind == playlistResults {
 			m.playlistItems = msg.items
+			m.ui.playlists = newPlaylistList(msg.items)
+			m.resizePlaylistList()
 		}
 	case startupAuthMsg:
 		m.authChecking = false
@@ -288,6 +348,11 @@ func (m model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 		if m.typing() || m.authClientID {
 			var cmd tea.Cmd
 			m.input, cmd = m.input.Update(message)
+			return m, cmd
+		}
+		if m.browsingPlaylists() {
+			var cmd tea.Cmd
+			m.ui.playlists, cmd = m.ui.playlists.Update(message)
 			return m, cmd
 		}
 	}
@@ -372,7 +437,15 @@ func (m model) updateInput(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 }
 func (m model) updateBrowse(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	key := msg.String()
-	if key == "q" || key == "esc" {
+	if m.browsingPlaylists() {
+		navigate := key == "up" || key == "down" || key == "j" || key == "k" || key == "pgup" || key == "pgdown" || key == "home" || key == "end" || key == "/" || key == "esc" && m.ui.playlists.IsFiltered()
+		if navigate {
+			var cmd tea.Cmd
+			m.ui.playlists, cmd = m.ui.playlists.Update(msg)
+			return m, cmd
+		}
+	}
+	if key == uiKeys.Quit.Keys()[0] || key == "esc" {
 		if m.picker == pickerClosed {
 			return m, tea.Quit
 		}
@@ -380,7 +453,15 @@ func (m model) updateBrowse(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	switch key {
-	case "p":
+	case uiKeys.Help.Keys()[0]:
+		m.ui.showHelp = true
+		return m, nil
+	case uiKeys.Settings.Keys()[0]:
+		if m.authorizing {
+			return m, nil
+		}
+		return m, m.openSettings()
+	case uiKeys.Playlists.Keys()[0]:
 		return m, m.listPlaylists()
 	case "backspace":
 		if m.picker == pickerResults && m.resultKind == playlistTrackResults {
@@ -393,11 +474,11 @@ func (m model) updateBrowse(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			m.errorText = ""
 		}
 		return m, nil
-	case "s":
+	case uiKeys.Search.Keys()[0]:
 		return m, m.openPicker(pickerSearch)
-	case "u":
+	case uiKeys.URL.Keys()[0]:
 		return m, m.openPicker(pickerLink)
-	case "c":
+	case uiKeys.Reconnect.Keys()[0]:
 		if m.authorizing || m.searching {
 			return m, nil
 		}
@@ -419,6 +500,11 @@ func (m model) updateBrowse(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		if m.picker == pickerResults && len(m.results) > 0 && !m.busy {
 			if m.resultKind == playlistResults {
 				item := m.results[m.selected]
+				if selected, ok := m.ui.playlists.SelectedItem().(playlistItem); ok {
+					item = selected.track
+				} else if m.ui.playlists.IsFiltered() {
+					return m, nil
+				}
 				m.playlistSelected = m.selected
 				m.playlistName = item.Name
 				m.resultKind = playlistTrackResults
@@ -430,7 +516,7 @@ func (m model) updateBrowse(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			}
 			return m, m.beginTrack(m.results[m.selected].URI)
 		}
-	case "r":
+	case uiKeys.Refresh.Keys()[0]:
 		if !m.busy && !m.polling {
 			m.queue.at = time.Time{}
 			return m, m.startPoll()

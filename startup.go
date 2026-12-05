@@ -28,34 +28,7 @@ func checkStartupAuth() error {
 }
 
 func (m model) updateAuth(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
-	if m.authClientID {
-		switch msg.String() {
-		case "esc":
-			m.authClientID = false
-			m.input.Blur()
-			return m, nil
-		case "enter":
-			clientID := strings.TrimSpace(m.input.Value())
-			if !validClientID(clientID) {
-				m.errorText = "Paste the 32-character Client ID from Spotify app settings."
-				return m, nil
-			}
-			m.authClientID = false
-			m.input.Blur()
-			m.authorizing = true
-			m.errorText = ""
-			return m, func() tea.Msg {
-				if err := saveClientID(clientID); err != nil {
-					return authMsg{err: err}
-				}
-				return authMsg{err: connectSpotify(context.Background())}
-			}
-		}
-		var cmd tea.Cmd
-		m.input, cmd = m.input.Update(msg)
-		m.errorText = ""
-		return m, cmd
-	}
+
 	switch msg.String() {
 	case "q", "esc":
 		return m, tea.Quit
@@ -84,13 +57,10 @@ func (m model) authContent(width int) string {
 	}
 	switch {
 	case m.authChecking:
-		lines = append(lines, "Checking your saved Spotify connection...")
+		lines = append(lines, m.loadingLabel("Checking your saved Spotify connection..."))
 	case m.authorizing:
-		lines = append(lines, "Opening Spotify sign-in in your browser...", "Approve access, then return here.", "Your token is saved automatically.", "", "Q QUIT")
-	case m.authClientID:
-		lines = append(lines, "Paste your Spotify Client ID:", "", m.input.View(), "",
-			"ENTER SAVE & SIGN IN   ESC BACK", "", "In your Spotify app, register this redirect URI:", spotifyRedirectURL,
-			"Your Client ID and login will be saved automatically.")
+		lines = append(lines, m.loadingLabel("Opening Spotify sign-in in your browser..."), "Approve access, then return here.", "Your token is saved automatically.", "", "Q QUIT")
+
 	default:
 		lines = append(lines,
 			fg(green).Bold(true).Render("ENTER RETRY   S SKIP   Q QUIT"), "",
@@ -111,11 +81,7 @@ func (m model) authContent(width int) string {
 func (m *model) beginSignIn() tea.Cmd {
 	m.errorText = ""
 	if _, err := spotifyOAuthConfig(); err != nil {
-		m.authClientID = true
-		m.input.SetValue("")
-		m.input.Placeholder = "Spotify app Client ID"
-		m.input.SetWidth(max(1, min(48, m.width-12)))
-		return m.input.Focus()
+		return m.clientIDForm()
 	}
 	m.authorizing = true
 	return connect()

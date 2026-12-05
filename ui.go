@@ -1,0 +1,241 @@
+package main
+
+import (
+	"math"
+	"strings"
+	"time"
+
+	"charm.land/bubbles/v2/help"
+	"charm.land/bubbles/v2/key"
+	"charm.land/bubbles/v2/list"
+	"charm.land/bubbles/v2/progress"
+	"charm.land/bubbles/v2/spinner"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/huh/v2"
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/harmonica"
+)
+
+type animationMsg time.Time
+type uiState struct {
+	playlists        list.Model
+	spring           harmonica.Spring
+	bars, velocities [5]float64
+	frame            int
+	spinner          spinner.Model
+	progress         progress.Model
+	help             help.Model
+	showHelp         bool
+	observedAt       time.Time
+	prefs            preferences
+	form             *huh.Form
+	formKind         string
+	clientID         *string
+	draft            *settingsDraft
+}
+
+func newUI() uiState {
+	h := help.New()
+	h.ShowAll = true
+	h.Styles.ShortKey = fg(teal)
+	h.Styles.FullKey = fg(teal)
+	h.Styles.ShortDesc = fg(white)
+	h.Styles.FullDesc = fg(white)
+	h.Styles.ShortSeparator = fg(muted)
+	h.Styles.FullSeparator = fg(muted)
+	bar := progress.New(progress.WithColors(green, teal), progress.WithoutPercentage(), progress.WithFillCharacters('━', '─'))
+	bar.EmptyColor = softGray
+	return uiState{playlists: newPlaylistList(nil), spring: harmonica.NewSpring(harmonica.FPS(25), 14, 0.75), spinner: spinner.New(spinner.WithSpinner(spinner.Dot), spinner.WithStyle(fg(amber))), progress: bar, help: h, prefs: loadPreferences()}
+}
+
+type playlistItem struct{ track spotifyTrack }
+
+func (p playlistItem) Title() string       { return p.track.Name }
+func (p playlistItem) Description() string { return p.track.Artist }
+func (p playlistItem) FilterValue() string { return p.track.Name + " " + p.track.Artist }
+func newPlaylistList(tracks []spotifyTrack) list.Model {
+	delegate := list.NewDefaultDelegate()
+	delegate.SetSpacing(0)
+	delegate.Styles.NormalTitle = fg(white).PaddingLeft(2)
+	delegate.Styles.NormalDesc = fg(muted).PaddingLeft(2)
+	delegate.Styles.SelectedTitle = fg(white).Bold(true).BorderLeft(true).BorderStyle(lipgloss.NormalBorder()).BorderForeground(amber).PaddingLeft(1)
+	delegate.Styles.SelectedDesc = delegate.Styles.SelectedTitle.Foreground(teal).Bold(false)
+	delegate.Styles.FilterMatch = fg(amber).Underline(true)
+	delegate.Styles.DimmedTitle = fg(muted).PaddingLeft(2)
+	delegate.Styles.DimmedDesc = fg(muted).PaddingLeft(2)
+	items := make([]list.Item, len(tracks))
+	for i, track := range tracks {
+		items[i] = playlistItem{track}
+	}
+	l := list.New(items, delegate, 60, 14)
+	l.SetShowTitle(false)
+	l.SetShowHelp(false)
+	l.SetStatusBarItemName("playlist", "playlists")
+	l.Styles.StatusBar = fg(muted).PaddingLeft(1)
+	l.Styles.StatusEmpty = fg(muted)
+	l.Styles.NoItems = fg(muted)
+	l.Styles.ActivePaginationDot = fg(amber)
+	l.Styles.InactivePaginationDot = fg(softGray)
+	l.Styles.StatusBarActiveFilter = fg(teal)
+	l.Styles.StatusBarFilterCount = fg(muted)
+	l.Styles.DefaultFilterCharacterMatch = fg(amber)
+	styles := l.FilterInput.Styles()
+	styles.Focused.Text = fg(white)
+	styles.Focused.Prompt = fg(teal)
+	styles.Focused.Placeholder = fg(muted)
+	styles.Cursor.Color = green
+	l.FilterInput.SetStyles(styles)
+	l.Styles.Filter = styles
+	return l
+}
+
+func (m *model) resizePlaylistList() {
+	inner := m.layout()
+	width, height := inner.width, inner.height-6
+	if inner.width < 52 || inner.height < 12 {
+		height = inner.height - 4
+	} else if inner.width > 100 {
+		width = mainPaneWidth(inner.width)
+	} else if height >= 10 {
+		height = max(6, height*2/3)
+	}
+	m.ui.playlists.SetSize(max(1, width-4), max(1, height-4))
+}
+
+func (m model) browsingPlaylists() bool {
+	return m.picker == pickerResults && m.resultKind == playlistResults && !m.searching && m.errorText == ""
+}
+
+func animationTick(reduced bool) tea.Cmd {
+	delay := time.Second / 25
+	if reduced {
+		delay = time.Second
+	}
+	return tea.Tick(delay, func(t time.Time) tea.Msg { return animationMsg(t) })
+}
+
+func (m *model) animate() {
+	m.ui.frame++
+	if !m.ui.prefs.ReducedMotion && m.ui.frame%3 == 0 {
+		m.ui.spinner, _ = m.ui.spinner.Update(m.ui.spinner.Tick())
+	}
+	for i := range m.ui.bars {
+		target := 0.0
+		if m.status.State == "playing" && m.ui.prefs.Effect != "off" {
+			target = 0.22 + 0.72*(0.5+0.5*math.Sin(float64(m.ui.frame)*0.16+float64(i)*2.3))
+		}
+		if m.ui.prefs.ReducedMotion {
+			m.ui.bars[i], m.ui.velocities[i] = 0, 0
+		} else {
+			m.ui.bars[i], m.ui.velocities[i] = m.ui.spring.Update(m.ui.bars[i], m.ui.velocities[i], target)
+		}
+	}
+}
+
+func (m model) playingIndicator() string {
+	if m.ui.prefs.Effect == "off" || m.ui.prefs.ReducedMotion {
+		return fg(teal).Render("›")
+	}
+	if m.ui.prefs.Effect == "pulse" {
+		if m.status.State != "playing" {
+			return fg(muted).Render("○")
+		}
+		glyph := "●"
+		if m.ui.frame%50 < 25 {
+			glyph = "◉"
+		}
+		return fg(green).Render(glyph)
+	}
+	const levels = "▁▂▃▄▅▆▇█"
+	runes := []rune(levels)
+	var out strings.Builder
+	for _, value := range m.ui.bars {
+		out.WriteRune(runes[min(7, max(0, int(math.Round(value*7))))])
+	}
+	return fg(green).Render(out.String())
+}
+
+func (m model) loadingLabel(label string) string {
+	if m.ui.prefs.ReducedMotion {
+		return label
+	}
+	return m.ui.spinner.View() + " " + label
+}
+
+// Advance the visual clock locally; this never adds Spotify API requests.
+func (m model) displayStatus() spotifyStatus {
+	status := m.status
+	if status.State == "playing" && !m.ui.observedAt.IsZero() && m.statusErr == nil && !m.ui.prefs.ReducedMotion {
+		status.PositionSeconds += min(2, max(0, time.Since(m.ui.observedAt).Seconds()))
+		if status.DurationMS > 0 {
+			status.PositionSeconds = min(status.PositionSeconds, status.DurationMS/1000)
+		}
+	}
+	return status
+}
+
+// These bindings also drive dispatch, keeping the help screen accurate.
+var uiKeys = struct{ Search, Playlists, URL, Help, Settings, Reconnect, Refresh, Quit key.Binding }{
+	key.NewBinding(key.WithKeys("s"), key.WithHelp("s", "search songs")),
+	key.NewBinding(key.WithKeys("p"), key.WithHelp("p", "playlists")),
+	key.NewBinding(key.WithKeys("u"), key.WithHelp("u", "track URL")),
+	key.NewBinding(key.WithKeys("?"), key.WithHelp("?", "help")),
+	key.NewBinding(key.WithKeys(","), key.WithHelp(",", "settings")),
+	key.NewBinding(key.WithKeys("c"), key.WithHelp("c", "reconnect")),
+	key.NewBinding(key.WithKeys("r"), key.WithHelp("r", "refresh")),
+	key.NewBinding(key.WithKeys("q"), key.WithHelp("q", "quit")),
+}
+
+type helpKeys struct{ groups [][]key.Binding }
+
+func (h helpKeys) FullHelp() [][]key.Binding { return h.groups }
+func (h helpKeys) ShortHelp() []key.Binding  { return h.groups[0] }
+func playbackBinding(c command) key.Binding {
+	label := string(c.action)
+	switch c.action {
+	case playPause:
+		label = "play/pause"
+	case nextTrack:
+		label = "next"
+	case prevTrack:
+		label = "previous"
+	case volumeUp:
+		label = "volume up"
+	case volumeDn:
+		label = "volume down"
+	}
+	return key.NewBinding(key.WithKeys(c.keys...), key.WithHelp(strings.Join(c.keys, "/"), label))
+}
+func (m model) helpContent(width int) string {
+	playback := []key.Binding{}
+	for _, c := range commands {
+		playback = append(playback, playbackBinding(c))
+	}
+	groups := [][]key.Binding{playback, {uiKeys.Search, uiKeys.Playlists, uiKeys.URL, uiKeys.Refresh}, {uiKeys.Settings, uiKeys.Reconnect, uiKeys.Help, uiKeys.Quit}}
+	if m.picker != pickerClosed {
+		groups = append(groups, []key.Binding{
+			key.NewBinding(key.WithKeys("up", "down", "j", "k"), key.WithHelp("↑/↓ j/k", "choose")),
+			key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "open/play")),
+			key.NewBinding(key.WithKeys("backspace"), key.WithHelp("backspace", "playlists")),
+			key.NewBinding(key.WithKeys("esc"), key.WithHelp("esc", "close picker")),
+		})
+	}
+	h := m.ui.help
+	h.SetWidth(width)
+	return fg(amber).Bold(true).Render("MUZE / HELP") + "\n\n" + h.View(helpKeys{groups}) + "\n\n" + fg(muted).Render("? or Esc to close")
+}
+
+func modal(content string, width, height int) string {
+	inner := max(1, min(70, width-8))
+	limit := max(1, height-6)
+	lines := strings.Split(content, "\n")
+	if len(lines) > limit {
+		lines = append(lines[:max(0, limit-1)], lines[len(lines)-1])
+	}
+	content = fitScreen(strings.Join(lines, "\n"), inner, limit)
+	if width < 30 || height < 10 {
+		return fitScreen(content, width, height)
+	}
+	box := lipgloss.NewStyle().Width(inner).Padding(1, 2).Border(lipgloss.RoundedBorder()).BorderForegroundBlend(amber, teal).Background(deep).Render(content)
+	return fitScreen(lipgloss.Place(width, height, lipgloss.Center, lipgloss.Center, box, lipgloss.WithWhitespaceStyle(lipgloss.NewStyle().Background(deep))), width, height)
+}

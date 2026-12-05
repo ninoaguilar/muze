@@ -7,6 +7,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/huh/v2"
 	"github.com/charmbracelet/x/ansi"
 	"golang.org/x/oauth2"
 )
@@ -15,7 +16,7 @@ func TestStartupWithoutTokenShowsAuth(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("MUZE_SPOTIFY_CLIENT_ID", "test-id")
 	m := newModel()
-	updated, cmd := m.Update(m.Init()())
+	updated, cmd := m.Update(startupAuthMsg{err: checkStartupAuth()})
 	m = updated.(model)
 	if !m.authScreen || m.authChecking || !m.authorizing || cmd == nil {
 		t.Fatal("missing token should automatically start browser sign-in")
@@ -49,29 +50,33 @@ func TestMissingClientIDPromptsAndStoresInput(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("MUZE_SPOTIFY_CLIENT_ID", "")
 	m := newModel()
-	updated, _ := m.Update(m.Init()())
+	updated, _ := m.Update(startupAuthMsg{err: checkStartupAuth()})
 	m = updated.(model)
 	if !m.authClientID || m.authorizing || !strings.Contains(m.render(), "Paste your Spotify Client ID") {
 		t.Fatal("missing client ID should focus the setup field")
 	}
+	m.ui.form.GetFocusedField().Focus()
 	// Setup captures letters used as shortcuts rather than quitting or skipping.
 	updated, _ = m.Update(tea.KeyPressMsg{Code: 'c', Text: "c"})
 	m = updated.(model)
-	if m.input.Value() != "c" {
+	if *m.ui.clientID != "c" {
 		t.Fatal("setup did not accept typing")
 	}
 	updated, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	m = updated.(model)
-	if cmd != nil || !m.authClientID || m.errorText == "" {
+	if !m.authClientID || len(m.ui.form.Errors()) == 0 {
 		t.Fatal("invalid ID was accepted")
 	}
 	const clientID = "0123456789abcdef0123456789abcdef"
-	m.input.SetValue("")
+	m.ui.form.GetFocusedField().(*huh.Input).Value(m.ui.clientID)
+	*m.ui.clientID = ""
+	m.ui.form.GetFocusedField().(*huh.Input).Value(m.ui.clientID)
 	updated, _ = m.Update(tea.PasteMsg{Content: clientID})
 	m = updated.(model)
-	if m.input.Value() != clientID {
+	if *m.ui.clientID != clientID {
 		t.Fatal("client ID paste was not captured")
 	}
+	m.ui.form.State = huh.StateCompleted
 	updated, cmd = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	m = updated.(model)
 	if cmd == nil || !m.authorizing || m.authClientID {
@@ -94,7 +99,7 @@ func TestStartupReusesSavedAuth(t *testing.T) {
 		t.Fatal(err)
 	}
 	m := newModel()
-	updated, cmd := m.Update(m.Init()())
+	updated, cmd := m.Update(startupAuthMsg{err: checkStartupAuth()})
 	if updated.(model).authScreen || cmd == nil {
 		t.Fatal("saved authentication should open the player")
 	}

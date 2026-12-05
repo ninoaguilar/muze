@@ -23,16 +23,16 @@ func (m *model) inputWidth() int {
 }
 
 var (
-	green    = lipgloss.Color("#B8CC52")
+	green    = lipgloss.Color("#AAD94C")
 	white    = lipgloss.Color("#E6E1CF")
-	muted    = lipgloss.Color("#5C6773")
+	muted    = lipgloss.Color("#6C7380")
 	softGray = lipgloss.Color("#2D3640")
-	amber    = lipgloss.Color("#F29718")
+	amber    = lipgloss.Color("#E6B450")
 	teal     = lipgloss.Color("#95E6CB")
 	violet   = lipgloss.Color("#FFB454")
-	deep     = lipgloss.Color("#0F1419")
-	panelBg  = lipgloss.Color("#14191F")
-	cardBg   = lipgloss.Color("#253340")
+	deep     = lipgloss.Color("#0B0E14")
+	panelBg  = lipgloss.Color("#0D1017")
+	cardBg   = lipgloss.Color("#273747")
 	trackFg  = lipgloss.Color("#9AA6B2")
 )
 
@@ -43,15 +43,6 @@ func timecode(seconds float64) string {
 		return fmt.Sprintf("%d:%02d:%02d", whole/3600, (whole/60)%60, whole%60)
 	}
 	return fmt.Sprintf("%d:%02d", whole/60, whole%60)
-}
-func progress(status spotifyStatus, width int) string {
-	width = max(2, width)
-	fraction := 0.0
-	if status.DurationMS > 0 {
-		fraction = min(1, max(0, status.PositionSeconds/(status.DurationMS/1000)))
-	}
-	marker := int(math.Round(float64(width-1) * fraction))
-	return fg(green).Render(strings.Repeat("─", marker)+"●") + fg(softGray).Render(strings.Repeat("─", width-marker-1))
 }
 func clip(value string, width int) string {
 	if width <= 0 {
@@ -144,7 +135,7 @@ func (m model) heroInfo(width, height int) []string {
 		return lines
 	}
 	subtle := fg(muted)
-	lines[0] = center(fg(teal).Bold(true).Render("› NOW PLAYING")+subtle.Render(" / SPOTIFY DESKTOP"), width)
+	lines[0] = center(m.playingIndicator()+fg(teal).Bold(true).Render(" NOW PLAYING")+subtle.Render(" / SPOTIFY DESKTOP"), width)
 	if height >= 10 && width >= 58 {
 		if title, remainder := displayHeadline(m.trackName(), width-2); title != nil {
 			start := 1
@@ -266,7 +257,7 @@ func (m model) queuePanel(width, height int) []string {
 		put(5, spotifyMessage(m.queue.err), plain)
 		put(height-2, "C RECONNECT SPOTIFY", accent)
 	} else if m.queue.busy && len(m.queue.tracks) == 0 {
-		put(3, "LOADING UPCOMING SONGS", trackStyle)
+		put(3, m.loadingLabel("LOADING UPCOMING SONGS"), trackStyle)
 	} else if len(m.queue.tracks) == 0 {
 		put(3, "NOTHING IN THE QUEUE", trackStyle)
 		put(5, "S SEARCH FOR A SONG", accent)
@@ -310,7 +301,15 @@ func (m model) homeLines(width, height int) []string {
 			controls = "↑/↓ CHOOSE   ENTER PLAY   BACKSPACE PLAYLISTS   ESC CLOSE"
 		}
 	}
-	other := "R REFRESH   Q QUIT"
+	other := "? HELP   , SETTINGS   Q QUIT"
+	if width < 120 && m.picker == pickerClosed {
+		controls = "SPACE PAUSE  ←/→ SKIP  S SEARCH  P LIST  U URL  +/- VOL"
+		other = "? HELP  , SETTINGS"
+		if width < 70 {
+			controls = "SPACE PAUSE  S SEARCH  P LIST  U URL"
+			other = "? HELP"
+		}
+	}
 	if m.picker != pickerClosed {
 		other = "LIVE PLAYER"
 	}
@@ -318,12 +317,19 @@ func (m model) homeLines(width, height int) []string {
 	return lines
 }
 func (m model) timeline(width int) string {
-	elapsed, duration := timecode(m.status.PositionSeconds), timecode(m.status.DurationMS/1000)
+	status := m.displayStatus()
+	elapsed, duration := timecode(status.PositionSeconds), timecode(status.DurationMS/1000)
 	bw := width - ansi.StringWidth(elapsed) - ansi.StringWidth(duration) - 4
 	if bw < 4 {
 		return spread(elapsed, duration, width)
 	}
-	return elapsed + "  " + progress(m.status, bw) + "  " + duration
+	fraction := 0.0
+	if status.DurationMS > 0 {
+		fraction = min(1, max(0, status.PositionSeconds/(status.DurationMS/1000)))
+	}
+	bar := m.ui.progress
+	bar.SetWidth(bw)
+	return elapsed + "  " + bar.ViewAs(fraction) + "  " + duration
 }
 func (m model) compactHomeLines(width, height int) []string {
 	lines := make([]string, max(0, height))
@@ -373,7 +379,19 @@ func (m model) pickerContent(width, height int) []string {
 		}
 	}
 	put(1, subtitle, subtle)
-	put(2, strings.Repeat("─", max(0, width-4)), subtle)
+	separator := lipgloss.NewStyle().Border(lipgloss.NormalBorder(), true, false, false, false).BorderForegroundBlend(amber, teal).Width(max(1, width-4)).Render("")
+	put(2, strings.Split(separator, "\n")[0], subtle)
+	if m.browsingPlaylists() && len(m.ui.playlists.Items()) > 0 {
+		library := m.ui.playlists
+		library.SetSize(max(1, width-4), max(1, height-4))
+		for i, line := range strings.Split(library.View(), "\n") {
+			if i+3 < height-1 {
+				put(i+3, line, base)
+			}
+		}
+		put(height-1, "↑/↓ CHOOSE  ENTER OPEN  / FILTER", subtle)
+		return panel.lines
+	}
 	if m.typing() {
 		put(4, m.input.View(), base)
 		put(6, "ENTER "+labels.enter+"   ESC CLOSE", subtle)
@@ -384,12 +402,12 @@ func (m model) pickerContent(width, height int) []string {
 			put(8, "A Spotify track link works here too.", accent)
 		}
 	} else if m.searching {
-		put(4, "Searching Spotify...", accent)
+		put(4, m.loadingLabel("Searching Spotify..."), accent)
 		if m.resultKind == playlistResults {
-			put(4, "Loading your playlists...", accent)
+			put(4, m.loadingLabel("Loading your playlists..."), accent)
 		}
 		if m.resultKind == playlistTrackResults {
-			put(4, "Loading playlist tracks...", accent)
+			put(4, m.loadingLabel("Loading playlist tracks..."), accent)
 		}
 		put(6, "Finish sign in in your browser if prompted.", subtle)
 	} else if m.errorText != "" {
@@ -434,11 +452,21 @@ func fitScreen(content string, width, height int) string {
 }
 func (m model) render() string {
 	width, height := max(1, m.width), max(1, m.height)
+	if m.ui.form != nil {
+		title := "MUZE / SETTINGS · AYU DARK"
+		if m.ui.formKind == "clientID" {
+			title = "MUZE / CONNECT SPOTIFY"
+		}
+		return modal(fg(amber).Bold(true).Render(title)+"\n\n"+m.ui.form.View()+"\n\n"+fg(muted).Render("Esc back · Ctrl+C quit"), width, height)
+	}
+	if m.ui.showHelp {
+		return modal(m.helpContent(max(1, min(70, width-8))), width, height)
+	}
 	if m.authScreen {
 		content := m.authContent(max(1, min(70, width-6)))
 		if width >= 60 && height >= 26 {
 			return lipgloss.Place(width, height, lipgloss.Center, lipgloss.Center,
-				lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(softGray).Padding(1, 2).Background(deep).Render(content),
+				lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForegroundBlend(amber, teal).Padding(1, 2).Background(deep).Render(content),
 				lipgloss.WithWhitespaceStyle(lipgloss.NewStyle().Background(deep)))
 		}
 		return fitScreen(content, width, height)

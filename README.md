@@ -1,6 +1,6 @@
 # muze
 
-A small Spotify player for your terminal, built with [Bubble Tea](https://charm.land/bubbletea/), [Bubbles](https://charm.land/bubbles/), and [Lip Gloss](https://charm.land/lipgloss/).
+A small Spotify player for your terminal, built with [Bubble Tea](https://charm.land/bubbletea/), [Bubbles](https://charm.land/bubbles/), [Huh](https://github.com/charmbracelet/huh), [Harmonica](https://github.com/charmbracelet/harmonica), and [Lip Gloss](https://charm.land/lipgloss/).
 
 Run `muze` to see the current song, playback progress, volume, controls, and Spotify's upcoming queue. It uses the Ayu Dark palette with a large block text headline. On wide screens, the player sits on the left and the muted queue on the right. Search opens in the player pane while Up Next stays visible. On narrower screens, the player or search sits above the queue; small terminals use a compact view.
 
@@ -30,7 +30,7 @@ go build -o ~/.local/bin/muze .
 - Press `u`, paste an `https://open.spotify.com/track/...` link or `spotify:track:...` URI, then press Enter. A track link also works in the search box.
 - For a one shot command, run `muze -play 'https://open.spotify.com/track/...'`.
 
-Press `p` to list all playlists you own or follow immediately. Use ↑/↓ and Enter to open a playlist, then select a track and press Enter to play it. Backspace returns to the playlist results. Tab switches between song and playlist search while typing. The upcoming queue stays visible.
+Press `p` to list all playlists you own or follow immediately. Use ↑/↓ and Enter to open a playlist, then select a track and press Enter to play it. Press `/` in the list to fuzzy-filter by name or owner; Enter applies the filter, and Enter again opens the selection. Backspace returns to the playlist results with the filter and selection preserved. Tab switches between song and playlist search while typing. The upcoming queue stays visible.
 
 On first use, Spotify may open a browser to grant read access to private and collaborative playlists. Spotify only exposes playlist tracks when you own the playlist or collaborate on it; followed playlists can appear in the list even when their tracks cannot be opened.
 
@@ -50,6 +50,12 @@ Paste your app's client ID into Muze's startup screen. It saves the configuratio
 
 You can also set `MUZE_SPOTIFY_CLIENT_ID`. No client secret is needed; sign-in uses PKCE. Your Spotify account must have access to your developer app.
 
+## Appearance and settings
+
+The interface uses Ayu Dark throughout: near-black surfaces, gold accents, green playback indicators, and teal highlights. The five-bar Harmonica equalizer indicates playback; it is decorative and does not measure audio levels. It settles when paused. The gradient timeline advances locally between Spotify status updates without increasing API polling.
+
+Press `?` for contextual keyboard help or `,` for settings. Huh forms let you choose equalizer, pulse, or no effect; enable reduced motion; reconnect Spotify; or change your app client ID. Tab/Enter advances through settings, and Esc cancels. Preferences are saved separately in `~/.config/muze/preferences.json`. Reduced motion disables animated indicators and uses one-second timeline updates. Loading spinners appear while signing in, searching, or fetching playlists.
+
 ## Keys
 
 | Key | Action |
@@ -63,6 +69,9 @@ You can also set `MUZE_SPOTIFY_CLIENT_ID`. No client secret is needed; sign-in u
 | `u` | Paste a track URL |
 | `c` | Reconnect Spotify search |
 | `r` | Refresh player |
+| `?` | Show contextual help |
+| `,` | Appearance and account settings |
+| `/` in playlists | Fuzzy-filter the list |
 | Esc | Close picker; quit from player |
 | `q` | Quit when outside a text box; close results |
 | Ctrl+C | Quit |
