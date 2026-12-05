@@ -399,6 +399,15 @@ func fitScreen(content string, width, height int) string {
 }
 func (m model) render() string {
 	width, height := max(1, m.width), max(1, m.height)
+	if m.authScreen {
+		content := m.authContent(max(1, min(70, width-6)))
+		if width >= 60 && height >= 26 {
+			return lipgloss.Place(width, height, lipgloss.Center, lipgloss.Center,
+				lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(softGray).Padding(1, 2).Background(deep).Render(content),
+				lipgloss.WithWhitespaceStyle(lipgloss.NewStyle().Background(deep)))
+		}
+		return fitScreen(content, width, height)
+	}
 	if width < 30 || height < 10 {
 		return fitScreen(strings.Join([]string{"● MUZE " + strings.ToUpper(m.status.State), m.trackName(), m.status.Artist, "/ search o link space pause q quit"}, "\n"), width, height)
 	}

@@ -33,6 +33,7 @@ func TestParseTrackURI(t *testing.T) {
 }
 func playingModel() model {
 	m := newModel()
+	m.authScreen, m.authChecking = false, false
 	m.loaded = true
 	m.status = spotifyStatus{State: "playing", Title: "Amazing", Artist: "Kanye West", Album: "808s & Heartbreak", URL: testURI, DurationMS: 238000, PositionSeconds: 15, Volume: 42}
 	return m

@@ -15,6 +15,8 @@ go build -o muze .
 ./muze
 ```
 
+On startup, muze checks and refreshes your saved Spotify connection. If no connection is available, an authentication screen appears. Press Enter to sign in in your browser, or `s` to continue with desktop playback controls only. If sign-in fails or is cancelled, the screen stays open so you can retry. Configure your Spotify app client ID below before signing in.
+
 To install into a directory on your PATH:
 
 ```sh

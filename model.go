@@ -37,6 +37,7 @@ type searchMsg struct {
 	err    error
 }
 type authMsg struct{ err error }
+type startupAuthMsg struct{ err error }
 type queueMsg struct {
 	uri    string
 	tracks []spotifyTrack
@@ -72,6 +73,7 @@ type model struct {
 	searching, authorizing    bool
 	searchID                  int
 	queue                     queueState
+	authScreen, authChecking  bool
 }
 
 func newModel() model {
@@ -79,7 +81,7 @@ func newModel() model {
 	input.Prompt = "› "
 	input.Placeholder = pickerLabels[pickerSearch].placeholder
 	input.CharLimit = 300
-	return model{player: osascriptPlayer{}, width: 80, height: 24, input: input, note: "Live from the Spotify desktop app"}
+	return model{player: osascriptPlayer{}, width: 80, height: 24, input: input, authScreen: true, authChecking: true, note: "Live from the Spotify desktop app"}
 }
 func pollStatus(p player, generation int) tea.Cmd {
 	return func() tea.Msg { status, err := p.Status(); return statusMsg{generation, status, err} }
@@ -112,8 +114,10 @@ func loadQueue(uri string) tea.Cmd {
 		return queueMsg{uri, tracks, err}
 	}
 }
-func (m model) Init() tea.Cmd { return tea.Batch(m.startPoll(), tick()) }
-func (m model) typing() bool  { return m.picker == pickerSearch || m.picker == pickerLink }
+func (m model) Init() tea.Cmd {
+	return func() tea.Msg { return startupAuthMsg{err: checkStartupAuth()} }
+}
+func (m model) typing() bool { return m.picker == pickerSearch || m.picker == pickerLink }
 func (m *model) openPicker(mode pickerMode) tea.Cmd {
 	m.picker = mode
 	m.errorText = ""
@@ -153,11 +157,17 @@ func (m model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.String() == "ctrl+c" {
 			return m, tea.Quit
 		}
+		if m.authScreen {
+			return m.updateAuth(msg)
+		}
 		if m.typing() {
 			return m.updateInput(msg)
 		}
 		return m.updateBrowse(msg)
 	case tickMsg:
+		if m.authScreen {
+			return m, nil
+		}
 		if m.busy || m.polling {
 			return m, tick()
 		}
@@ -207,14 +217,28 @@ func (m model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 		m.errorText = ""
 		m.note = fmt.Sprintf("Found %d tracks", len(msg.tracks))
 		m.queue.at = time.Time{}
+	case startupAuthMsg:
+		m.authChecking = false
+		if msg.err == nil {
+			m.authScreen = false
+			return m, tea.Batch(m.startPoll(), tick())
+		}
+		if !errors.Is(msg.err, errNotConnected) {
+			m.errorText = msg.err.Error()
+		}
 	case authMsg:
 		m.authorizing = false
 		if msg.err != nil {
 			m.errorText = spotifyMessage(msg.err)
 		} else {
+			wasAuthScreen := m.authScreen
+			m.authScreen = false
 			m.errorText = ""
 			m.note = "Spotify search is connected"
 			m.queue = queueState{}
+			if wasAuthScreen {
+				return m, tea.Batch(m.startPoll(), tick())
+			}
 			return m, m.startPoll()
 		}
 	case queueMsg:
