@@ -144,6 +144,11 @@ func TestSpotifyTokenIsStoredPrivately(t *testing.T) {
 }
 func TestSpotifySearchMapsTracks(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("limit") != "10" {
+			t.Error("Spotify search supports at most 10 results per request")
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
 		if r.Header.Get("Authorization") != "Bearer test-token" || r.URL.Query().Get("q") != "night drive" || r.URL.Query().Get("type") != "track" {
 			t.Error("incorrect search request")
 		}

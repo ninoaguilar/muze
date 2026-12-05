@@ -103,7 +103,7 @@ func fetchSpotifyQueue(ctx context.Context, endpoint, accessToken string) ([]spo
 	return tracks, nil
 }
 func fetchSpotifyTracks(ctx context.Context, endpoint, accessToken, query string) ([]spotifyTrack, error) {
-	params := url.Values{"q": {query}, "type": {"track"}, "limit": {"20"}}
+	params := url.Values{"q": {query}, "type": {"track"}, "limit": {"10"}}
 	var payload struct {
 		Tracks struct {
 			Items []apiTrack `json:"items"`
