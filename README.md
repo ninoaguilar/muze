@@ -52,7 +52,7 @@ You can also set `MUZE_SPOTIFY_CLIENT_ID`. No client secret is needed; sign-in u
 
 ## Appearance and settings
 
-The interface uses Ayu Dark throughout: near-black surfaces, gold accents, green playback indicators, and teal highlights. The five-bar Harmonica equalizer animates below the track title when the player pane has room. It settles when paused. The gradient timeline advances locally between Spotify status updates without increasing API polling.
+The interface uses Ayu Dark throughout: near-black surfaces, gold accents, green playback indicators, and teal highlights. The full-width spectrum uses CAVA and a macOS Core Audio tap to visualize system output. Install CAVA with `brew install cava` and allow system audio recording when macOS asks. It settles when Spotify is paused and hides in small player panes. The gradient timeline advances locally between Spotify status updates without increasing API polling.
 
 Press `?` for contextual keyboard help or `,` for settings. Huh forms let you choose equalizer, pulse, or no effect; enable reduced motion; reconnect Spotify; or change your app client ID. Tab/Enter advances through settings, and Esc cancels. Preferences are saved separately in `~/.config/muze/preferences.json`. Reduced motion disables animated indicators and uses one-second timeline updates. Loading spinners appear while signing in, searching, or fetching playlists.
 

@@ -16,7 +16,12 @@ import (
 
 func TestEqualizerSettlesAndReducedMotionIsStatic(t *testing.T) {
 	m := playingModel()
+	m.width, m.height = 155, 28
 	m.ui.prefs = preferences{Effect: "equalizer"}
+	m.ui.audio = &audioSpectrum{started: true}
+	for i := range m.ui.audio.values {
+		m.ui.audio.values[i] = 0.6
+	}
 	for range 100 {
 		m.animate()
 	}
@@ -61,7 +66,9 @@ func TestPlaybackAnimationUsesSparePlayerSpace(t *testing.T) {
 		m.ui.prefs = preferences{Effect: "off"}
 		base := strings.Split(ansi.Strip(m.render()), "\n")
 		m.ui.prefs.Effect = "equalizer"
-		m.ui.bars = [5]float64{0.3, 0.8, 0.5, 0.9, 0.4}
+		for i := range m.ui.bars {
+			m.ui.bars[i] = 0.5
+		}
 		animated := strings.Split(ansi.Strip(m.render()), "\n")
 		changed := 0
 		for i, line := range animated {

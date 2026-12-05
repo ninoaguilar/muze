@@ -1,6 +1,7 @@
 package main
 
 import (
+	"image/color"
 	"math"
 	"strings"
 	"time"
@@ -20,7 +21,8 @@ type animationMsg time.Time
 type uiState struct {
 	playlists        list.Model
 	spring           harmonica.Spring
-	bars, velocities [5]float64
+	bars, velocities [spectrumBands]float64
+	audio            *audioSpectrum
 	frame            int
 	spinner          spinner.Model
 	progress         progress.Model
@@ -116,10 +118,19 @@ func (m *model) animate() {
 	if !m.ui.prefs.ReducedMotion && m.ui.frame%3 == 0 {
 		m.ui.spinner, _ = m.ui.spinner.Update(m.ui.spinner.Tick())
 	}
+	var samples [spectrumBands]float64
+	if m.ui.audio != nil {
+		if m.status.State == "playing" && m.ui.prefs.Effect == "equalizer" && !m.ui.prefs.ReducedMotion && m.picker == pickerClosed && m.width >= 100 && m.height >= 23 {
+			m.ui.audio.start()
+			samples, _ = m.ui.audio.snapshot()
+		} else {
+			m.ui.audio.stop()
+		}
+	}
 	for i := range m.ui.bars {
 		target := 0.0
-		if m.status.State == "playing" && m.ui.prefs.Effect != "off" {
-			target = 0.22 + 0.72*(0.5+0.5*math.Sin(float64(m.ui.frame)*0.16+float64(i)*2.3))
+		if m.status.State == "playing" && m.ui.prefs.Effect == "equalizer" {
+			target = samples[i]
 		}
 		if m.ui.prefs.ReducedMotion {
 			m.ui.bars[i], m.ui.velocities[i] = 0, 0
@@ -131,7 +142,7 @@ func (m *model) animate() {
 
 func (m model) drawPlayingEffect(lines []string, width int) {
 	height := len(lines)
-	if width < 64 || height < 18 || !m.loaded || m.ui.prefs.Effect == "off" || m.ui.prefs.ReducedMotion {
+	if width < 64 || height < 13 || !m.loaded || m.ui.prefs.Effect == "off" || m.ui.prefs.ReducedMotion {
 		return
 	}
 	// Leave one row after the title and metadata, which can occupy rows 0–9.
@@ -150,26 +161,26 @@ func (m model) drawPlayingEffect(lines []string, width int) {
 		return
 	}
 
-	rows := min(9, max(5, (height-10)/2))
+	rows := min(9, height-11)
 	top := max(firstFreeRow, (height-rows)/2)
-	barWidth := min(5, max(3, width/24))
+	count := min(spectrumBands, max(1, (width-4)/2))
+	barWidth := max(1, (width-4)/count-1)
 	levels := []rune(" ▁▂▃▄▅▆▇█")
-	style := fg(green)
-	if m.status.State != "playing" {
-		style = fg(muted)
-	}
+	colors := []color.Color{teal, teal, lipgloss.Color("#8ADAB1"), green}
 	for row := 0; row < rows; row++ {
 		var line strings.Builder
-		for i, value := range m.ui.bars {
+		for i := 0; i < count; i++ {
+			value := m.ui.bars[i*spectrumBands/count]
 			if i > 0 {
 				line.WriteString("  ")
 			}
 			// Eighths of a cell keep the tops of the bars moving smoothly.
-			units := max(1, int(math.Round(value*float64(rows*8))))
+			units := int(math.Round(value * float64(rows*8)))
 			fill := min(8, max(0, units-(rows-row-1)*8))
 			line.WriteString(strings.Repeat(string(levels[fill]), barWidth))
 		}
-		lines[top+row] = center(style.Render(line.String()), width)
+		color := colors[min(len(colors)-1, (rows-row-1)*len(colors)/rows)]
+		lines[top+row] = center(fg(color).Render(line.String()), width)
 	}
 }
 

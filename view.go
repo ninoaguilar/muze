@@ -92,6 +92,12 @@ func (m model) feedback() string {
 	if m.statusErr != nil {
 		return m.statusErr.Error()
 	}
+	if m.ui.audio != nil {
+		_, err := m.ui.audio.snapshot()
+		if err != nil {
+			return "Audio visualizer unavailable: " + err.Error()
+		}
+	}
 	return m.note
 }
 func (m model) trackName() string {
@@ -166,7 +172,7 @@ func (m model) heroInfo(width, height int) []string {
 			if remainder != "" {
 				lines[start+5] = center(subtle.Render(clip(remainder, width)), width)
 			}
-			lines[start+6] = center(fg(green).Bold(true).Render(clip(m.status.Artist, width)), width)
+			lines[start+6] = center(fg(amber).Bold(true).Render(clip(m.status.Artist, width)), width)
 			lines[start+7] = center(subtle.Render(clip(m.status.Album, width)), width)
 			return lines
 		}
@@ -272,8 +278,8 @@ func (p *panel) put(row int, value string, style lipgloss.Style) {
 func (m model) queuePanel(width, height int) []string {
 	panel := newPanel(width, height)
 	plain := panel.base.Foreground(muted)
-	trackStyle := panel.base.Foreground(trackFg).Bold(true)
-	accent := panel.base.Foreground(amber).Bold(true)
+	trackStyle := panel.base.Foreground(trackFg)
+	accent := panel.base.Foreground(teal).Bold(true)
 	put := panel.put
 	put(0, "› UP NEXT", accent)
 	put(1, strings.Repeat("─", max(0, width-4)), plain)

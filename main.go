@@ -70,7 +70,11 @@ func main() {
 		}
 		return
 	}
-	if _, err := tea.NewProgram(newModel()).Run(); err != nil {
+	app := newModel()
+	app.ui.audio = &audioSpectrum{}
+	_, err := tea.NewProgram(app).Run()
+	app.ui.audio.close()
+	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
