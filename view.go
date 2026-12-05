@@ -295,11 +295,20 @@ func (m model) homeLines(width, height int) []string {
 	lines := []string{m.header(width), rule(width)}
 	lines = append(lines, m.hero(width, height-6)...)
 	lines = append(lines, rule(width), m.timeline(width))
-	controls := "SPACE PAUSE   P PREV   N NEXT   / SEARCH   O LINK   +/- VOL"
+	controls := "SPACE PAUSE   P PREV   N NEXT   / SEARCH   L PLAYLISTS   O LINK   +/- VOL"
 	if m.typing() {
 		controls = "ENTER " + pickerLabels[m.picker].enter + "   ESC CLOSE"
+		if m.picker != pickerLink {
+			controls += "   TAB SONGS/PLAYLISTS"
+		}
 	} else if m.picker == pickerResults {
 		controls = "↑/↓ CHOOSE   ENTER PLAY   / NEW SEARCH   ESC CLOSE"
+		if m.resultKind == playlistResults {
+			controls = "↑/↓ CHOOSE   ENTER OPEN   L SEARCH PLAYLISTS   ESC CLOSE"
+		}
+		if m.resultKind == playlistTrackResults {
+			controls = "↑/↓ CHOOSE   ENTER PLAY   BACKSPACE PLAYLISTS   ESC CLOSE"
+		}
 	}
 	other := "R REFRESH   Q QUIT"
 	if m.picker != pickerClosed {
@@ -320,9 +329,9 @@ func (m model) compactHomeLines(width, height int) []string {
 	lines := make([]string, max(0, height))
 	copy(lines, []string{m.header(width), rule(width), fg(white).Bold(true).Render(clip(strings.ToUpper(m.trackName()), width)), fg(green).Render(clip(m.status.Artist, width)), fg(muted).Render(clip(m.status.Album, width))})
 	if height > 5 {
-		hints := "SPACE pause P back N next / search o link"
+		hints := "SPACE pause / search l playlists o link"
 		if width < 52 {
-			hints = "SPACE pause / search o link"
+			hints = "/ search o link l playlists"
 		}
 		lines[height-3] = m.timeline(width)
 		lines[height-2] = fg(teal).Render(clip(hints, width))
@@ -343,27 +352,50 @@ func (m model) pickerContent(width, height int) []string {
 	title := labels.title
 	if m.picker == pickerResults {
 		title = fmt.Sprintf("› FIND MUSIC / %d RESULTS", len(m.results))
+		if m.resultKind == playlistResults {
+			title = fmt.Sprintf("› MY PLAYLISTS / %d RESULTS", len(m.results))
+			labels.footer = "↑/↓ CHOOSE   ENTER OPEN   L SEARCH PLAYLISTS"
+		}
+		if m.resultKind == playlistTrackResults {
+			title = "› PLAYLIST / " + m.playlistName
+			labels.footer = "↑/↓ CHOOSE   ENTER PLAY   BACKSPACE PLAYLISTS"
+		}
 	}
 	put(0, title, accent)
 	subtitle := labels.subtitle
 	if m.picker == pickerResults {
 		subtitle = "SEARCH / " + m.query
+		if m.resultKind == playlistTrackResults {
+			subtitle = fmt.Sprintf("%d TRACKS / SPOTIFY", len(m.results))
+		}
 	}
 	put(1, subtitle, subtle)
 	put(2, strings.Repeat("─", max(0, width-4)), subtle)
 	if m.typing() {
 		put(4, m.input.View(), base)
 		put(6, "ENTER "+labels.enter+"   ESC CLOSE", subtle)
-		if height > 9 {
+		if m.picker == pickerPlaylists {
+			put(8, "Leave empty to browse all your playlists.", accent)
+			put(9, "TAB SWITCH TO SONG SEARCH", subtle)
+		} else if height > 9 {
 			put(8, "A Spotify track link works here too.", accent)
 		}
 	} else if m.searching {
 		put(4, "Searching Spotify...", accent)
+		if m.resultKind == playlistResults {
+			put(4, "Loading your playlists...", accent)
+		}
+		if m.resultKind == playlistTrackResults {
+			put(4, "Loading playlist tracks...", accent)
+		}
 		put(6, "Finish sign in in your browser if prompted.", subtle)
 	} else if m.errorText != "" {
 		put(4, m.errorText, base.Foreground(amber))
 	} else if len(m.results) == 0 {
 		put(4, "No tracks found. Press / to try again.", subtle)
+		if m.resultKind == playlistResults {
+			put(4, "No playlists found. Press L to search again.", subtle)
+		}
 	} else {
 		visible := min(len(m.results), max(1, (height-4)/2))
 		start := min(max(0, m.selected-visible+1), len(m.results)-visible)

@@ -57,7 +57,7 @@ func spotifyOAuthConfig() (*oauth2.Config, error) {
 	if clientID == "" {
 		return nil, errors.New("Spotify search needs a client ID in ~/.config/muze/config.json")
 	}
-	return &oauth2.Config{ClientID: clientID, RedirectURL: spotifyRedirectURL, Scopes: []string{"user-read-playback-state"}, Endpoint: oauth2.Endpoint{
+	return &oauth2.Config{ClientID: clientID, RedirectURL: spotifyRedirectURL, Scopes: []string{"user-read-playback-state", "playlist-read-private", "playlist-read-collaborative"}, Endpoint: oauth2.Endpoint{
 		AuthURL: "https://accounts.spotify.com/authorize", TokenURL: "https://accounts.spotify.com/api/token", AuthStyle: oauth2.AuthStyleInParams,
 	}}, nil
 }

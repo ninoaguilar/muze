@@ -30,7 +30,11 @@ go build -o ~/.local/bin/muze .
 - Press `o`, paste an `https://open.spotify.com/track/...` link or `spotify:track:...` URI, then press Enter. A track link also works in the search box.
 - For a one shot command, run `muze -play 'https://open.spotify.com/track/...'`.
 
-Pasting a track link and controlling playback work without Spotify API setup. In-app search and the upcoming queue use the Spotify Web API. Sign-in grants read-only playback access and opens your browser when needed. muze stores its own token at `~/.config/muze/token.json` with private file permissions (`0600`, inside a `0700` directory). It does not use another player's token. Press `c` to reconnect if queue access is unavailable.
+Press `l` to search **your playlists** by name or owner. Leave the search empty and press Enter to browse all playlists you own or follow. Use ↑/↓ and Enter to open a playlist, then select a track and press Enter to play it. Backspace returns to the playlist results. Tab switches between song and playlist search while typing. The upcoming queue stays visible.
+
+On first use, Spotify may open a browser to grant read access to private and collaborative playlists. Spotify only exposes playlist tracks when you own the playlist or collaborate on it; followed playlists can appear in the list even when their tracks cannot be opened.
+
+Pasting a track link and controlling playback work without Spotify API setup. In-app search and the upcoming queue use the Spotify Web API. Sign-in grants read-only playback and playlist access and opens your browser when needed. muze stores its own token at `~/.config/muze/token.json` with private file permissions (`0600`, inside a `0700` directory). It does not use another player's token. Press `c` to reconnect if queue access is unavailable.
 
 To set up search, register your Spotify developer app with this redirect URI:
 
@@ -55,6 +59,7 @@ You can also set `MUZE_SPOTIFY_CLIENT_ID`. No client secret is needed; sign-in u
 | Left arrow or `p` | Previous track |
 | `+` / `-` | Raise or lower volume |
 | `/` | Search Spotify |
+| `l` | Search your playlists |
 | `o` | Open a track link |
 | `c` | Reconnect Spotify search |
 | `r` | Refresh player |

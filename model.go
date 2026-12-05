@@ -17,6 +17,7 @@ const (
 	pickerSearch
 	pickerLink
 	pickerResults
+	pickerPlaylists
 )
 
 type tickMsg struct{}
@@ -53,28 +54,33 @@ type queueState struct {
 type pickerText struct{ placeholder, title, subtitle, footer, enter string }
 
 var pickerLabels = map[pickerMode]pickerText{
-	pickerSearch:  {"Song, artist, or Spotify track link", "› FIND MUSIC", "Search for a song or artist", "SPOTIFY SEARCH", "SEARCH"},
-	pickerLink:    {"https://open.spotify.com/track/...", "› OPEN TRACK", "Paste an open.spotify.com track link", "SPOTIFY TRACK LINK", "PLAY TRACK"},
-	pickerResults: {title: "› FIND MUSIC", footer: "↑/↓ CHOOSE   ENTER PLAY   ESC CLOSE"},
+	pickerSearch:    {"Song, artist, or Spotify track link", "› FIND MUSIC", "Search for a song or artist", "SPOTIFY SEARCH", "SEARCH"},
+	pickerLink:      {"https://open.spotify.com/track/...", "› OPEN TRACK", "Paste an open.spotify.com track link", "SPOTIFY TRACK LINK", "PLAY TRACK"},
+	pickerResults:   {title: "› FIND MUSIC", footer: "↑/↓ CHOOSE   ENTER PLAY   ESC CLOSE"},
+	pickerPlaylists: {"Playlist name or owner (empty shows all)", "› MY PLAYLISTS", "Search playlists you own or follow", "YOUR SPOTIFY LIBRARY", "FIND PLAYLISTS"},
 }
 
 type model struct {
-	player                    player
-	status                    spotifyStatus
-	loaded, busy, polling     bool
-	statusErr                 error
-	errorText, note           string
-	generation, width, height int
-	picker                    pickerMode
-	input                     textinput.Model
-	query                     string
-	results                   []spotifyTrack
-	selected                  int
-	searching, authorizing    bool
-	searchID                  int
-	queue                     queueState
-	authScreen, authChecking  bool
-	authClientID              bool
+	player                      player
+	status                      spotifyStatus
+	loaded, busy, polling       bool
+	statusErr                   error
+	errorText, note             string
+	generation, width, height   int
+	picker                      pickerMode
+	input                       textinput.Model
+	query                       string
+	results                     []spotifyTrack
+	selected                    int
+	searching, authorizing      bool
+	searchID                    int
+	queue                       queueState
+	authScreen, authChecking    bool
+	authClientID                bool
+	resultKind                  resultKind
+	playlistName, playlistQuery string
+	playlistItems               []spotifyTrack
+	playlistSelected            int
 }
 
 func newModel() model {
@@ -118,12 +124,20 @@ func loadQueue(uri string) tea.Cmd {
 func (m model) Init() tea.Cmd {
 	return func() tea.Msg { return startupAuthMsg{err: checkStartupAuth()} }
 }
-func (m model) typing() bool { return m.picker == pickerSearch || m.picker == pickerLink }
+func (m model) typing() bool {
+	return m.picker == pickerSearch || m.picker == pickerLink || m.picker == pickerPlaylists
+}
 func (m *model) openPicker(mode pickerMode) tea.Cmd {
 	m.picker = mode
 	m.errorText = ""
 	m.input.SetWidth(m.inputWidth())
 	m.input.Placeholder = pickerLabels[mode].placeholder
+	m.resultKind = trackResults
+	if mode == pickerPlaylists {
+		m.resultKind = playlistResults
+		m.input.SetValue(m.playlistQuery)
+		return m.input.Focus()
+	}
 	if mode == pickerSearch {
 		m.input.SetValue(m.query)
 	} else {
@@ -218,6 +232,23 @@ func (m model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 		m.errorText = ""
 		m.note = fmt.Sprintf("Found %d tracks", len(msg.tracks))
 		m.queue.at = time.Time{}
+	case libraryMsg:
+		if msg.id != m.searchID || m.picker != pickerResults {
+			return m, nil
+		}
+		m.searching = false
+		m.resultKind = msg.kind
+		if msg.err != nil {
+			m.errorText = spotifyMessage(msg.err)
+			return m, nil
+		}
+		m.results = msg.items
+		m.selected = 0
+		m.playlistName = msg.name
+		m.errorText = ""
+		if msg.kind == playlistResults {
+			m.playlistItems = msg.items
+		}
 	case startupAuthMsg:
 		m.authChecking = false
 		if msg.err == nil {
@@ -289,15 +320,22 @@ func actionNote(msg actionMsg, status spotifyStatus) string {
 }
 func (m model) updateInput(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
+	case "tab":
+		if m.picker == pickerSearch {
+			return m, m.openPicker(pickerPlaylists)
+		}
+		if m.picker == pickerPlaylists {
+			return m, m.openPicker(pickerSearch)
+		}
 	case "esc":
 		m.closePicker()
 		return m, nil
 	case "enter":
 		value := strings.TrimSpace(m.input.Value())
-		if value == "" {
+		if value == "" && m.picker != pickerPlaylists {
 			return m, nil
 		}
-		if m.picker == pickerLink || looksLikeTrackLink(value) {
+		if m.picker == pickerLink || (m.picker == pickerSearch && looksLikeTrackLink(value)) {
 			uri, err := parseTrackURI(value)
 			if err != nil {
 				m.errorText = err.Error()
@@ -308,6 +346,7 @@ func (m model) updateInput(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			}
 			return m, m.beginTrack(uri)
 		}
+		playlists := m.picker == pickerPlaylists
 		m.query = value
 		m.input.Blur()
 		m.picker = pickerResults
@@ -317,6 +356,13 @@ func (m model) updateInput(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.searchID++
 		m.errorText = ""
 		m.note = "Searching Spotify; your browser may open for sign in..."
+		if playlists {
+			m.playlistQuery = value
+			m.resultKind = playlistResults
+			m.note = "Loading your playlists; Spotify may ask for playlist access..."
+			return m, searchLibrary(value, m.searchID)
+		}
+		m.resultKind = trackResults
 		return m, search(value, m.searchID)
 	}
 	var cmd tea.Cmd
@@ -334,6 +380,19 @@ func (m model) updateBrowse(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	switch key {
+	case "l":
+		return m, m.openPicker(pickerPlaylists)
+	case "backspace":
+		if m.picker == pickerResults && m.resultKind == playlistTrackResults {
+			m.searchID++
+			m.searching = false
+			m.resultKind = playlistResults
+			m.results = m.playlistItems
+			m.selected = m.playlistSelected
+			m.query = m.playlistQuery
+			m.errorText = ""
+		}
+		return m, nil
 	case "/":
 		return m, m.openPicker(pickerSearch)
 	case "o":
@@ -358,6 +417,17 @@ func (m model) updateBrowse(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case "enter":
 		if m.picker == pickerResults && len(m.results) > 0 && !m.busy {
+			if m.resultKind == playlistResults {
+				item := m.results[m.selected]
+				m.playlistSelected = m.selected
+				m.playlistName = item.Name
+				m.resultKind = playlistTrackResults
+				m.searchID++
+				m.searching = true
+				m.results = nil
+				m.errorText = ""
+				return m, openPlaylist(item, m.searchID)
+			}
 			return m, m.beginTrack(m.results[m.selected].URI)
 		}
 	case "r":
