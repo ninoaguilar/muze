@@ -157,7 +157,7 @@ func (m model) heroInfo(width, height int) []string {
 			if remainder != "" {
 				lines[start+5] = center(subtle.Render(clip(remainder, width)), width)
 			}
-			lines[start+6] = center(fg(green).Render(clip(m.status.Artist, width)), width)
+			lines[start+6] = center(fg(green).Bold(true).Render(clip(m.status.Artist, width)), width)
 			lines[start+7] = center(subtle.Render(clip(m.status.Album, width)), width)
 			if height >= 16 {
 				m.addHeroControls(lines, width, height)
@@ -203,7 +203,7 @@ func (m model) addHeroControls(lines []string, width, height int) {
 	}
 	meter := fg(teal).Render(strings.Repeat("█", filled)) + fg(softGray).Render(strings.Repeat("░", meterWidth-filled))
 	lines[height-3] = center(subtle.Render("VOLUME  ")+meter+subtle.Render(fmt.Sprintf("  %d%%", m.status.Volume)), width)
-	lines[height-1] = center(fg(violet).Render("● FIND SOMETHING NEW WITH /"), width)
+	lines[height-1] = center(fg(violet).Bold(true).Render("● FIND SOMETHING NEW WITH /"), width)
 }
 func sidePanelWidth(width int) int { return min(48, max(34, width/3)) }
 func (m model) hero(width, height int) []string {
@@ -256,7 +256,7 @@ func (p *panel) put(row int, value string, style lipgloss.Style) {
 func (m model) queuePanel(width, height int) []string {
 	panel := newPanel(width, height)
 	plain := panel.base.Foreground(muted)
-	trackStyle := panel.base.Foreground(trackFg)
+	trackStyle := panel.base.Foreground(trackFg).Bold(true)
 	accent := panel.base.Foreground(amber).Bold(true)
 	put := panel.put
 	put(0, "› UP NEXT", accent)
@@ -305,7 +305,7 @@ func (m model) homeLines(width, height int) []string {
 	if m.picker != pickerClosed {
 		other = "LIVE PLAYER"
 	}
-	lines = append(lines, spread(fg(teal).Render(controls), fg(muted).Render(other), width), fg(muted).Render(" ● ")+fg(amber).Render(clip(m.feedback(), width-3)))
+	lines = append(lines, spread(fg(teal).Bold(true).Render(controls), fg(muted).Render(other), width), fg(muted).Render(" ● ")+fg(amber).Bold(true).Render(clip(m.feedback(), width-3)))
 	return lines
 }
 func (m model) timeline(width int) string {
