@@ -295,7 +295,7 @@ func (m model) homeLines(width, height int) []string {
 	lines := []string{m.header(width), rule(width)}
 	lines = append(lines, m.hero(width, height-6)...)
 	lines = append(lines, rule(width), m.timeline(width))
-	controls := "SPACE PAUSE   ← PREV   → NEXT   S SEARCH   P PLAYLISTS   O LINK   +/- VOL"
+	controls := "SPACE PAUSE   ← PREV   → NEXT   S SEARCH   P PLAYLISTS   O PASTE TRACK URL   +/- VOL"
 	if m.typing() {
 		controls = "ENTER " + pickerLabels[m.picker].enter + "   ESC CLOSE"
 		if m.picker != pickerLink {
@@ -329,9 +329,9 @@ func (m model) compactHomeLines(width, height int) []string {
 	lines := make([]string, max(0, height))
 	copy(lines, []string{m.header(width), rule(width), fg(white).Bold(true).Render(clip(strings.ToUpper(m.trackName()), width)), fg(green).Render(clip(m.status.Artist, width)), fg(muted).Render(clip(m.status.Album, width))})
 	if height > 5 {
-		hints := "SPACE pause s search p playlists o link"
+		hints := "SPACE pause s search p playlists o paste URL"
 		if width < 52 {
-			hints = "s search o link p playlists"
+			hints = "s search o paste URL p playlists"
 		}
 		lines[height-3] = m.timeline(width)
 		lines[height-2] = fg(teal).Render(clip(hints, width))
@@ -441,7 +441,7 @@ func (m model) render() string {
 		return fitScreen(content, width, height)
 	}
 	if width < 30 || height < 10 {
-		return fitScreen(strings.Join([]string{"● MUZE " + strings.ToUpper(m.status.State), m.trackName(), m.status.Artist, "s search o link space pause q quit"}, "\n"), width, height)
+		return fitScreen(strings.Join([]string{"● MUZE " + strings.ToUpper(m.status.State), m.trackName(), m.status.Artist, "s search o paste URL space pause q quit"}, "\n"), width, height)
 	}
 	inner := m.layout()
 	var lines []string

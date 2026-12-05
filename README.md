@@ -60,7 +60,7 @@ You can also set `MUZE_SPOTIFY_CLIENT_ID`. No client secret is needed; sign-in u
 | `+` / `-` | Raise or lower volume |
 | `s` | Search Spotify |
 | `p` | Search your playlists |
-| `o` | Open a track link |
+| `o` | Paste a track URL |
 | `c` | Reconnect Spotify search |
 | `r` | Refresh player |
 | Esc | Close picker; quit from player |

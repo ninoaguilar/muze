@@ -55,7 +55,7 @@ type pickerText struct{ placeholder, title, subtitle, footer, enter string }
 
 var pickerLabels = map[pickerMode]pickerText{
 	pickerSearch:    {"Song, artist, or Spotify track link", "› FIND MUSIC", "Search for a song or artist", "SPOTIFY SEARCH", "SEARCH"},
-	pickerLink:      {"https://open.spotify.com/track/...", "› OPEN TRACK", "Paste an open.spotify.com track link", "SPOTIFY TRACK LINK", "PLAY TRACK"},
+	pickerLink:      {"https://open.spotify.com/track/...", "› PASTE TRACK URL", "Paste an open.spotify.com track link", "SPOTIFY TRACK URL", "PLAY TRACK"},
 	pickerResults:   {title: "› FIND MUSIC", footer: "↑/↓ CHOOSE   ENTER PLAY   ESC CLOSE"},
 	pickerPlaylists: {"Playlist name or owner (empty shows all)", "› MY PLAYLISTS", "Search playlists you own or follow", "YOUR SPOTIFY LIBRARY", "FIND PLAYLISTS"},
 }
