@@ -195,7 +195,7 @@ func (m model) addHeroControls(lines []string, width, height int) {
 	if m.status.State != "playing" {
 		playLabel = "▶ PLAY"
 	}
-	lines[height-5] = center(subtle.Render("P ◀◀")+"    "+lipgloss.NewStyle().Bold(true).Foreground(deep).Background(green).Render(" SPACE "+playLabel+" ")+"    "+subtle.Render("▶▶ N"), width)
+	lines[height-5] = center(subtle.Render("← PREV")+"    "+lipgloss.NewStyle().Bold(true).Foreground(deep).Background(green).Render(" SPACE "+playLabel+" ")+"    "+subtle.Render("NEXT →"), width)
 	meterWidth := min(16, max(6, width-22))
 	filled := 0
 	if m.loaded {
@@ -203,7 +203,7 @@ func (m model) addHeroControls(lines []string, width, height int) {
 	}
 	meter := fg(teal).Render(strings.Repeat("█", filled)) + fg(softGray).Render(strings.Repeat("░", meterWidth-filled))
 	lines[height-3] = center(subtle.Render("VOLUME  ")+meter+subtle.Render(fmt.Sprintf("  %d%%", m.status.Volume)), width)
-	lines[height-1] = center(fg(violet).Bold(true).Render("● FIND SOMETHING NEW WITH /"), width)
+	lines[height-1] = center(fg(violet).Bold(true).Render("● FIND SOMETHING NEW WITH S"), width)
 }
 func sidePanelWidth(width int) int { return min(48, max(34, width/3)) }
 func (m model) hero(width, height int) []string {
@@ -269,7 +269,7 @@ func (m model) queuePanel(width, height int) []string {
 		put(3, "LOADING UPCOMING SONGS", trackStyle)
 	} else if len(m.queue.tracks) == 0 {
 		put(3, "NOTHING IN THE QUEUE", trackStyle)
-		put(5, "/ SEARCH FOR A SONG", accent)
+		put(5, "S SEARCH FOR A SONG", accent)
 	} else if height < 14 {
 		visible := min(len(m.queue.tracks), max(1, height-3))
 		for i := 0; i < visible; i++ {
@@ -295,16 +295,16 @@ func (m model) homeLines(width, height int) []string {
 	lines := []string{m.header(width), rule(width)}
 	lines = append(lines, m.hero(width, height-6)...)
 	lines = append(lines, rule(width), m.timeline(width))
-	controls := "SPACE PAUSE   P PREV   N NEXT   / SEARCH   L PLAYLISTS   O LINK   +/- VOL"
+	controls := "SPACE PAUSE   ← PREV   → NEXT   S SEARCH   P PLAYLISTS   O LINK   +/- VOL"
 	if m.typing() {
 		controls = "ENTER " + pickerLabels[m.picker].enter + "   ESC CLOSE"
 		if m.picker != pickerLink {
 			controls += "   TAB SONGS/PLAYLISTS"
 		}
 	} else if m.picker == pickerResults {
-		controls = "↑/↓ CHOOSE   ENTER PLAY   / NEW SEARCH   ESC CLOSE"
+		controls = "↑/↓ CHOOSE   ENTER PLAY   S NEW SEARCH   ESC CLOSE"
 		if m.resultKind == playlistResults {
-			controls = "↑/↓ CHOOSE   ENTER OPEN   L SEARCH PLAYLISTS   ESC CLOSE"
+			controls = "↑/↓ CHOOSE   ENTER OPEN   P SEARCH PLAYLISTS   ESC CLOSE"
 		}
 		if m.resultKind == playlistTrackResults {
 			controls = "↑/↓ CHOOSE   ENTER PLAY   BACKSPACE PLAYLISTS   ESC CLOSE"
@@ -329,9 +329,9 @@ func (m model) compactHomeLines(width, height int) []string {
 	lines := make([]string, max(0, height))
 	copy(lines, []string{m.header(width), rule(width), fg(white).Bold(true).Render(clip(strings.ToUpper(m.trackName()), width)), fg(green).Render(clip(m.status.Artist, width)), fg(muted).Render(clip(m.status.Album, width))})
 	if height > 5 {
-		hints := "SPACE pause / search l playlists o link"
+		hints := "SPACE pause s search p playlists o link"
 		if width < 52 {
-			hints = "/ search o link l playlists"
+			hints = "s search o link p playlists"
 		}
 		lines[height-3] = m.timeline(width)
 		lines[height-2] = fg(teal).Render(clip(hints, width))
@@ -354,7 +354,7 @@ func (m model) pickerContent(width, height int) []string {
 		title = fmt.Sprintf("› FIND MUSIC / %d RESULTS", len(m.results))
 		if m.resultKind == playlistResults {
 			title = fmt.Sprintf("› MY PLAYLISTS / %d RESULTS", len(m.results))
-			labels.footer = "↑/↓ CHOOSE   ENTER OPEN   L SEARCH PLAYLISTS"
+			labels.footer = "↑/↓ CHOOSE   ENTER OPEN   P SEARCH PLAYLISTS"
 		}
 		if m.resultKind == playlistTrackResults {
 			title = "› PLAYLIST / " + m.playlistName
@@ -392,9 +392,9 @@ func (m model) pickerContent(width, height int) []string {
 	} else if m.errorText != "" {
 		put(4, m.errorText, base.Foreground(amber))
 	} else if len(m.results) == 0 {
-		put(4, "No tracks found. Press / to try again.", subtle)
+		put(4, "No tracks found. Press S to try again.", subtle)
 		if m.resultKind == playlistResults {
-			put(4, "No playlists found. Press L to search again.", subtle)
+			put(4, "No playlists found. Press P to search again.", subtle)
 		}
 	} else {
 		visible := min(len(m.results), max(1, (height-4)/2))
@@ -441,7 +441,7 @@ func (m model) render() string {
 		return fitScreen(content, width, height)
 	}
 	if width < 30 || height < 10 {
-		return fitScreen(strings.Join([]string{"● MUZE " + strings.ToUpper(m.status.State), m.trackName(), m.status.Artist, "/ search o link space pause q quit"}, "\n"), width, height)
+		return fitScreen(strings.Join([]string{"● MUZE " + strings.ToUpper(m.status.State), m.trackName(), m.status.Artist, "s search o link space pause q quit"}, "\n"), width, height)
 	}
 	inner := m.layout()
 	var lines []string

@@ -80,7 +80,7 @@ func TestPlaylistPermissionErrors(t *testing.T) {
 
 func TestPlaylistNavigationAndTrackSelection(t *testing.T) {
 	m := queuedModel(155, 28)
-	updated, _ := m.Update(tea.KeyPressMsg{Code: 'l', Text: "l"})
+	updated, _ := m.Update(tea.KeyPressMsg{Code: 'p', Text: "p"})
 	m = updated.(model)
 	if m.picker != pickerPlaylists || !m.typing() || !strings.Contains(ansi.Strip(m.render()), "UP NEXT") {
 		t.Fatal("playlist search should open beside the queue")

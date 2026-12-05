@@ -77,8 +77,8 @@ type command struct {
 
 var commands = []command{
 	{playPause, "toggle", "toggle play/pause", []string{"space"}},
-	{nextTrack, "next", "play the next track", []string{"n", "right"}},
-	{prevTrack, "previous", "play the previous track", []string{"p", "left"}},
+	{nextTrack, "next", "play the next track", []string{"right"}},
+	{prevTrack, "previous", "play the previous track", []string{"left"}},
 	{volumeUp, "", "", []string{"+", "="}},
 	{volumeDn, "", "", []string{"-"}},
 }

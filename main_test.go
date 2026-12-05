@@ -77,7 +77,7 @@ func TestPlayerUsesWideTerminalAndKeepsCompactControls(t *testing.T) {
 	}
 	m.width, m.height = 40, 12
 	plain = ansi.Strip(m.render())
-	if !strings.Contains(plain, "/ search") || !strings.Contains(plain, "o link") {
+	if !strings.Contains(plain, "s search") || !strings.Contains(plain, "o link") {
 		t.Fatal("compact player hides music selection controls")
 	}
 }
@@ -96,7 +96,7 @@ func TestUpNextSurvivesSearchAtEverySize(t *testing.T) {
 		if !strings.Contains(home, "UP NEXT") || !strings.Contains(home, "Upcoming Song") {
 			t.Errorf("%v home hides queue", size)
 		}
-		updated, _ := m.Update(tea.KeyPressMsg{Code: '/', Text: "/"})
+		updated, _ := m.Update(tea.KeyPressMsg{Code: 's', Text: "s"})
 		m = updated.(model)
 		view := ansi.Strip(m.render())
 		if !strings.Contains(view, "FIND MUSIC") || !strings.Contains(view, "UP NEXT") || !strings.Contains(view, "Upcoming Song") {
@@ -253,7 +253,7 @@ func TestPlayerErrorSurfacesInTheModel(t *testing.T) {
 	fake := &fakePlayer{err: errors.New("Spotify did not respond within 10 seconds")}
 	m := playingModel()
 	m.player = fake
-	updated, cmd := m.Update(tea.KeyPressMsg{Code: 'n', Text: "n"})
+	updated, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyRight})
 	m = updated.(model)
 	updated, _ = m.Update(cmd())
 	m = updated.(model)

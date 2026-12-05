@@ -31,7 +31,7 @@ func TestReferencePlayerLayout(t *testing.T) {
 		{Name: "Our House", Artist: "Slaughterhouse, Eminem, Skylar Grey"},
 	}
 	view := ansi.Strip(m.render())
-	for _, label := range []string{"YOUR MUSIC, YOUR TERMINAL", "● PLAYING", "NOW PLAYING", "SPOTIFY DESKTOP", "Relapse: Refill", "SPACE Ⅱ PAUSE", "100%", "FIND SOMETHING NEW WITH /", "16 Our House", "SPOTIFY QUEUE", "1:30", "6:11", "Confirmed: Spotify changed tracks"} {
+	for _, label := range []string{"YOUR MUSIC, YOUR TERMINAL", "● PLAYING", "NOW PLAYING", "SPOTIFY DESKTOP", "Relapse: Refill", "SPACE Ⅱ PAUSE", "100%", "FIND SOMETHING NEW WITH S", "16 Our House", "SPOTIFY QUEUE", "1:30", "6:11", "Confirmed: Spotify changed tracks"} {
 		if !strings.Contains(view, label) {
 			t.Errorf("reference player is missing %q", label)
 		}
