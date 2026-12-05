@@ -13,7 +13,7 @@ import (
 )
 
 const statusScript = `
-const spotify = Application("Spotify");
+const spotify = Application("com.spotify.client");
 let title = '', artist = '', album = '', url = '', durationMs = 0;
 try {
  const track = spotify.currentTrack();
@@ -47,11 +47,11 @@ const (
 )
 
 var actionScripts = map[action]string{
-	playPause: `tell application "Spotify" to playpause`,
-	nextTrack: `tell application "Spotify" to next track`,
-	prevTrack: `tell application "Spotify" to previous track`,
-	volumeUp:  `tell application "Spotify" to set sound volume to (sound volume + 5)`,
-	volumeDn:  `tell application "Spotify" to set sound volume to (sound volume - 5)`,
+	playPause: `tell application id "com.spotify.client" to playpause`,
+	nextTrack: `tell application id "com.spotify.client" to next track`,
+	prevTrack: `tell application id "com.spotify.client" to previous track`,
+	volumeUp:  `tell application id "com.spotify.client" to set sound volume to (sound volume + 5)`,
+	volumeDn:  `tell application id "com.spotify.client" to set sound volume to (sound volume - 5)`,
 }
 
 type player interface {
@@ -107,6 +107,9 @@ func runScript(args ...string) (string, error) {
 		detail := ""
 		if errors.As(err, &exitErr) {
 			detail = strings.TrimSpace(string(exitErr.Stderr))
+		}
+		if strings.Contains(strings.ToLower(detail), "application can't be found") {
+			return "", errors.New("Spotify desktop app was not found; install it with: brew install --cask spotify")
 		}
 		if strings.Contains(detail, "-1743") || strings.Contains(strings.ToLower(detail), "not authorized") {
 			return "", errors.New("allow your terminal to control Spotify in macOS Privacy & Security > Automation")
@@ -206,7 +209,7 @@ func playTrackURI(uri string, before spotifyStatus) (spotifyStatus, bool, error)
 	if err != nil {
 		return before, false, err
 	}
-	if _, err := runScript("-e", `tell application "Spotify" to play track "`+validated+`"`); err != nil {
+	if _, err := runScript("-e", `tell application id "com.spotify.client" to play track "`+validated+`"`); err != nil {
 		return before, false, err
 	}
 	return waitForStatus(3*time.Second, func(after spotifyStatus) bool {
