@@ -1,3 +1,10 @@
+░  ░░░░  ░░  ░░░░  ░░        ░░        ░
+▒   ▒▒   ▒▒  ▒▒▒▒  ▒▒▒▒▒▒▒  ▒▒▒  ▒▒▒▒▒▒▒
+▓        ▓▓  ▓▓▓▓  ▓▓▓▓▓  ▓▓▓▓▓      ▓▓▓
+█  █  █  ██  ████  ███  ███████  ███████
+█  ████  ███      ███        ██        █
+                                        
+
 # muze
 
 A small Spotify player for your terminal, built with [Bubble Tea](https://charm.land/bubbletea/), [Bubbles](https://charm.land/bubbles/), [Huh](https://github.com/charmbracelet/huh), [Harmonica](https://github.com/charmbracelet/harmonica), and [Lip Gloss](https://charm.land/lipgloss/).
@@ -88,4 +95,3 @@ go vet ./...
 Tests use a fake player and local HTTP servers, so they do not change real Spotify playback or require account credentials. Live playback and sign-in require manual verification on macOS.
 
 This repository was reconstructed from 50 photographs of the original source and UI. See [RECOVERY.md](RECOVERY.md) for provenance and reconstruction details.
-# muze
