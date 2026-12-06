@@ -111,6 +111,36 @@ func TestAccentedTrackUsesLargeTitle(t *testing.T) {
 	}
 }
 
+func TestNowPlayingMetadataIsVerticallyCentered(t *testing.T) {
+	m := queuedModel(83, 24)
+	m.ui.prefs.Effect = "off"
+	m.status.Title = "Johnny Dang (with Paul Wall & DRODi)"
+	for _, height := range []int{7, 13, 24} {
+		lines := m.heroInfo(79, height)
+		first, last := height, -1
+		for i, line := range lines {
+			if strings.TrimSpace(ansi.Strip(line)) != "" {
+				first = min(first, i)
+				last = i
+				bgEnd := strings.IndexByte(line, 'm')
+				if bgEnd < 0 {
+					t.Fatalf("height %d row %d has no ANSI background", height, i)
+				}
+				background := line[:bgEnd+1]
+				if !strings.Contains(line, ansi.ResetStyle+background+" ") {
+					t.Errorf("height %d row %d lost its background after the text", height, i)
+				}
+			}
+		}
+		if bottom := height - 1 - last; last < 0 || bottom < first || bottom > first+1 {
+			t.Errorf("height %d: metadata rows %d–%d are off-center", height, first, last)
+		}
+		if first >= 2 && lines[0] == lines[1] {
+			t.Errorf("height %d: expected the background to vary by row", height)
+		}
+	}
+}
+
 func TestSingleColumnPlayerStaysCompactWhenResized(t *testing.T) {
 	for _, height := range []int{18, 24, 32, 45} {
 		m := queuedModel(90, height)

@@ -142,13 +142,11 @@ func (m *model) animate() {
 
 func (m model) drawPlayingEffect(lines []string, width int) {
 	height := len(lines)
-	if width < 64 || height < 13 || !m.loaded || m.ui.prefs.Effect == "off" || m.ui.prefs.ReducedMotion {
+	if width < 64 || height < 3 || !m.loaded || m.ui.prefs.Effect == "off" || m.ui.prefs.ReducedMotion {
 		return
 	}
-	// Leave one row after the title and metadata, which can occupy rows 0–9.
-	const firstFreeRow = 11
 	if m.ui.prefs.Effect == "pulse" {
-		row := max(firstFreeRow, height/2)
+		row := height / 2
 		if m.status.State != "playing" {
 			lines[row] = center(fg(muted).Render("○"), width)
 			return
@@ -161,8 +159,8 @@ func (m model) drawPlayingEffect(lines []string, width int) {
 		return
 	}
 
-	rows := min(9, height-11)
-	top := max(firstFreeRow, (height-rows)/2)
+	rows := min(9, height)
+	top := (height - rows) / 2
 	available := width - 4
 	count := min(spectrumBands, (available+1)/2)
 	levels := []rune(" ▁▂▃▄▅▆▇█")

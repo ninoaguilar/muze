@@ -155,57 +155,55 @@ func frame(lines []string, width, height int) string {
 	return strings.Join(output, "\n")
 }
 func (m model) heroInfo(width, height int) []string {
-	lines := make([]string, max(0, height))
 	if height <= 0 {
-		return lines
+		return nil
 	}
-	subtle := fg(muted)
-	lines[0] = center(fg(teal).Bold(true).Render("NOW PLAYING")+subtle.Render(" / SPOTIFY DESKTOP"), width)
-	if m.width >= 100 && m.height >= 23 {
-		m.drawPlayingEffect(lines, width)
+	lines := make([]string, height)
+	title := m.trackName()
+	metadata := []string{
+		fg(teal).Bold(true).Render("NOW PLAYING") + fg(muted).Render(" / SPOTIFY DESKTOP"),
+		fg(white).Bold(true).Render(clip(title, width)),
 	}
 	if height >= 10 && width >= 58 {
-		if title, remainder := displayHeadline(m.trackName(), width-2); title != nil {
-			start := 1
-			if height >= 16 {
-				start = 2
-			}
-			for row, art := range title {
-				lines[start+row] = center(fg(white).Bold(true).Render(art), width)
+		if headline, remainder := displayHeadline(title, width-2); headline != nil {
+			metadata = metadata[:1]
+			for _, row := range headline {
+				metadata = append(metadata, fg(white).Bold(true).Render(row))
 			}
 			if remainder != "" {
-				lines[start+5] = center(subtle.Render(clip(remainder, width)), width)
-			}
-			lines[start+6] = center(fg(amber).Bold(true).Render(clip(m.status.Artist, width)), width)
-			lines[start+7] = center(subtle.Render(clip(m.status.Album, width)), width)
-			return lines
-		}
-	}
-	card := lipgloss.NewStyle().Background(cardBg)
-	if height > 0 && height <= 5 {
-		for i, value := range []string{m.trackName(), m.status.Artist, m.status.Album} {
-			if i+1 < height {
-				lines[i+1] = center(fg(white).Render(clip(value, width)), width)
+				metadata = append(metadata, fg(muted).Render(clip(remainder, width)))
 			}
 		}
 	}
-	if height > 5 {
-		title := wrapTitle(strings.ToUpper(m.trackName()), width-4)
-		lines[2] = card.Render(strings.Repeat(" ", width))
-		lines[3] = card.Foreground(white).Bold(true).Render(center(title[0], width))
-		if len(title) > 1 {
-			lines[4] = card.Foreground(white).Bold(true).Render(center(title[1], width))
-			lines[5] = card.Foreground(teal).Render(center(clip(m.status.Artist, width-4), width))
-		} else {
-			lines[4] = card.Foreground(teal).Render(center(clip(m.status.Artist, width-4), width))
-			lines[5] = card.Render(strings.Repeat(" ", width))
-		}
+	if m.status.Artist != "" {
+		metadata = append(metadata, fg(amber).Bold(true).Render(clip(m.status.Artist, width)))
 	}
-	if height > 7 {
-		lines[7] = center(subtle.Render(clip(m.status.Album, width)), width)
+	if m.status.Album != "" {
+		metadata = append(metadata, fg(muted).Render(clip(m.status.Album, width)))
+	}
+	metadata = metadata[:min(len(metadata), height)]
+	start := (height - len(metadata)) / 2
+	for i, row := range metadata {
+		lines[start+i] = center(row, width)
+	}
+	if m.width >= 100 && m.height >= 23 {
+		firstEffectRow := min(height, max(9, start+len(metadata)))
+		m.drawPlayingEffect(lines[firstEffectRow:], width)
+	}
+	// A low-contrast wash fills the player pane, including empty rows.
+	blueTint := lipgloss.Blend1D(12, deep, lipgloss.Color("#59C2FF"))[1]
+	tealTint := lipgloss.Blend1D(12, deep, teal)[1]
+	shades := lipgloss.Blend1D(height, deep, blueTint, tealTint, deep)
+	for i, shade := range shades {
+		var style ansi.Style
+		background := style.BackgroundColor(shade).String()
+		// Foreground styles reset every SGR attribute, including the background.
+		row := strings.ReplaceAll(pad(lines[i], width), ansi.ResetStyle, ansi.ResetStyle+background)
+		lines[i] = background + row + ansi.ResetStyle
 	}
 	return lines
 }
+
 func (m model) transport(width int) string {
 	play := "SPACE ▶ PLAY"
 	if m.status.State == "playing" {
@@ -236,35 +234,12 @@ func (m model) queuePreview(width int) string {
 	return clip(fg(amber).Bold(true).Render("UP NEXT  ")+fg(white).Render(status), width)
 }
 
-// Keep the single-column player consistent as the terminal grows taller.
-func (m model) compactHeroInfo(width, height int) []string {
-	lines := make([]string, max(0, height))
-	if height == 0 {
-		return lines
-	}
-	if height >= 10 && width >= 58 {
-		if title, _ := displayHeadline(m.trackName(), width-2); title != nil {
-			return m.heroInfo(width, height)
-		}
-	}
-	lines[0] = center(fg(teal).Bold(true).Render("NOW PLAYING")+fg(muted).Render(" / SPOTIFY DESKTOP"), width)
-	for i, value := range []string{m.trackName(), m.status.Artist, m.status.Album} {
-		if i+1 < height {
-			lines[i+1] = center(fg(white).Render(clip(value, width)), width)
-		}
-	}
-	if m.width >= 100 && m.height >= 23 {
-		m.drawPlayingEffect(lines, width)
-	}
-	return lines
-}
-
 func (m model) hero(width, height int) []string {
 	if !splitPanes(width, height) {
 		if m.picker != pickerClosed {
 			return append(m.pickerContent(width, height-1), m.queuePreview(width))
 		}
-		return append(m.compactHeroInfo(width, height-1), m.queuePreview(width))
+		return append(m.heroInfo(width, height-1), m.queuePreview(width))
 	}
 	sw, mw := sidePanelWidth(width), mainPaneWidth(width)
 	main := m.heroInfo(mw, height)
