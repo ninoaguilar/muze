@@ -32,7 +32,7 @@ func TestParseTrackURI(t *testing.T) {
 	}
 }
 func playingModel() model {
-	m := newModel()
+	m := newModel(&fakePlayer{})
 	m.authScreen, m.authChecking = false, false
 	m.loaded = true
 	m.status = spotifyStatus{State: "playing", Title: "Amazing", Artist: "Kanye West", Album: "808s & Heartbreak", URL: testURI, DurationMS: 238000, PositionSeconds: 15, Volume: 42}
@@ -278,9 +278,13 @@ func TestSelectedResultPlaysThroughThePlayer(t *testing.T) {
 func TestStaleAsyncResponsesAreIgnored(t *testing.T) {
 	m := playingModel()
 	m.generation = 3
+	m.polling = true
 	updated, _ := m.Update(statusMsg{generation: 2, status: spotifyStatus{Title: "Old"}})
 	if updated.(model).status.Title != m.status.Title {
 		t.Fatal("stale poll overwrote status")
+	}
+	if !updated.(model).polling {
+		t.Fatal("stale poll cleared the newer poll")
 	}
 	m.picker = pickerResults
 	m.searchID = 2

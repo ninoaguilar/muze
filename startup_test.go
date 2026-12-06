@@ -15,7 +15,7 @@ import (
 func TestStartupWithoutTokenShowsAuth(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("MUZE_SPOTIFY_CLIENT_ID", "test-id")
-	m := newModel()
+	m := newModel(&fakePlayer{})
 	updated, cmd := m.Update(startupAuthMsg{err: checkStartupAuth()})
 	m = updated.(model)
 	if !m.authScreen || m.authChecking || !m.authorizing || cmd == nil {
@@ -49,7 +49,7 @@ func TestStartupWithoutTokenShowsAuth(t *testing.T) {
 func TestMissingClientIDPromptsAndStoresInput(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("MUZE_SPOTIFY_CLIENT_ID", "")
-	m := newModel()
+	m := newModel(&fakePlayer{})
 	updated, _ := m.Update(startupAuthMsg{err: checkStartupAuth()})
 	m = updated.(model)
 	if !m.authClientID || m.authorizing || !strings.Contains(m.render(), "Paste your Spotify Client ID") {
@@ -98,7 +98,7 @@ func TestStartupReusesSavedAuth(t *testing.T) {
 	if err := saveToken(&oauth2.Token{AccessToken: "valid", Expiry: time.Now().Add(time.Hour)}); err != nil {
 		t.Fatal(err)
 	}
-	m := newModel()
+	m := newModel(&fakePlayer{})
 	updated, cmd := m.Update(startupAuthMsg{err: checkStartupAuth()})
 	if updated.(model).authScreen || cmd == nil {
 		t.Fatal("saved authentication should open the player")
@@ -106,7 +106,7 @@ func TestStartupReusesSavedAuth(t *testing.T) {
 }
 
 func TestSkipAuthStartsDesktopPlayer(t *testing.T) {
-	m := newModel()
+	m := newModel(&fakePlayer{})
 	m.authChecking = false
 	updated, cmd := m.Update(tea.KeyPressMsg{Code: 's', Text: "s"})
 	if updated.(model).authScreen || cmd == nil {
@@ -116,7 +116,7 @@ func TestSkipAuthStartsDesktopPlayer(t *testing.T) {
 
 func TestAuthScreenFitsTerminal(t *testing.T) {
 	for _, size := range [][2]int{{20, 6}, {40, 12}, {60, 26}, {80, 24}, {155, 28}} {
-		m := newModel()
+		m := newModel(&fakePlayer{})
 		m.width, m.height = size[0], size[1]
 		m.authChecking = false
 		m.errorText = "Spotify search needs a client ID in ~/.config/muze/config.json; see README.md"

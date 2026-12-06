@@ -1,6 +1,8 @@
 package main
 
 import (
+	"muze/internal/playback"
+
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"context"
@@ -83,7 +85,7 @@ type model struct {
 	playlistSelected            int
 }
 
-func newModel() model {
+func newModel(p player) model {
 	input := textinput.New()
 	input.Prompt = "› "
 	input.Placeholder = pickerLabels[pickerSearch].placeholder
@@ -97,7 +99,7 @@ func newModel() model {
 	styles.Blurred.Placeholder = fg(muted)
 	styles.Cursor.Color = green
 	input.SetStyles(styles)
-	return model{ui: newUI(), player: osascriptPlayer{}, width: 80, height: 24, input: input, authScreen: true, authChecking: true, note: "Live from the Spotify desktop app"}
+	return model{ui: newUI(), player: p, width: 80, height: 24, input: input, authScreen: true, authChecking: true, note: "Live from the Spotify desktop app"}
 }
 func pollStatus(p player, generation int) tea.Cmd {
 	return func() tea.Msg { status, err := p.Status(); return statusMsg{generation, status, err} }
@@ -162,6 +164,7 @@ func (m *model) closePicker() {
 }
 func (m *model) startCommand(note string) {
 	m.generation++
+	m.polling = false
 	m.busy = true
 	m.errorText = ""
 	m.note = note
@@ -253,10 +256,10 @@ func (m model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, tea.Batch(m.startPoll(), tick())
 	case statusMsg:
-		m.polling = false
 		if msg.generation != m.generation || m.busy {
 			return m, nil
 		}
+		m.polling = false
 		m.statusErr = msg.err
 		if msg.err == nil {
 			m.status = msg.status
@@ -276,6 +279,11 @@ func (m model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 		m.busy = false
 		if msg.err != nil {
 			m.errorText = spotifyMessage(msg.err)
+			var verification *playback.VerificationError
+			if errors.As(msg.err, &verification) {
+				m.note = "Spotify command sent; status unverified"
+				return m, m.startPoll()
+			}
 			m.note = "Spotify command failed"
 			return m, nil
 		}

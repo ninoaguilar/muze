@@ -1,6 +1,9 @@
 package main
 
 import (
+	"muze/internal/playback"
+	"muze/internal/spotify/desktop"
+
 	"flag"
 	"fmt"
 	"os"
@@ -29,7 +32,7 @@ func main() {
 		}
 	}
 	flag.Parse()
-	real := osascriptPlayer{}
+	real := playback.NewService(desktop.Player{})
 	var run func(spotifyStatus) (spotifyStatus, bool, error)
 	selected := 0
 	if *showStatus {
@@ -70,7 +73,7 @@ func main() {
 		}
 		return
 	}
-	app := newModel()
+	app := newModel(real)
 	app.ui.audio = &audioSpectrum{}
 	_, err := tea.NewProgram(app).Run()
 	app.ui.audio.close()
