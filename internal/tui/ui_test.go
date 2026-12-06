@@ -1,4 +1,4 @@
-package main
+package tui
 
 import (
 	"math"
@@ -12,6 +12,8 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/huh/v2"
 	"github.com/charmbracelet/x/ansi"
+
+	"muze/internal/spotify/webapi"
 )
 
 func TestEqualizerSettlesAndReducedMotionIsStatic(t *testing.T) {
@@ -152,10 +154,10 @@ func TestVisualProgressDoesNotMutateSpotifyState(t *testing.T) {
 
 func TestSettingsPersistWithoutChangingCredentials(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
-	if err := saveClientID("0123456789abcdef0123456789abcdef"); err != nil {
+	if err := webapi.SaveClientID("0123456789abcdef0123456789abcdef"); err != nil {
 		t.Fatal(err)
 	}
-	dir, _ := muzeConfigDir()
+	dir, _ := webapi.ConfigDir()
 	before, _ := os.ReadFile(filepath.Join(dir, "config.json"))
 	want := preferences{Effect: "pulse", ReducedMotion: true}
 	if err := savePreferences(want); err != nil {

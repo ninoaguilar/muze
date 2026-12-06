@@ -1,15 +1,17 @@
-package main
+package tui
 
 import (
-	"muze/internal/playback"
-
-	"charm.land/bubbles/v2/textinput"
-	tea "charm.land/bubbletea/v2"
 	"context"
 	"errors"
 	"fmt"
 	"strings"
 	"time"
+
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
+
+	"muze/internal/playback"
+	"muze/internal/spotify/webapi"
 )
 
 type pickerMode uint8
@@ -119,16 +121,16 @@ func chooseTrack(p player, uri string, before spotifyStatus) tea.Cmd {
 }
 func search(query string, id int) tea.Cmd {
 	return func() tea.Msg {
-		tracks, err := searchSpotify(context.Background(), query)
+		tracks, err := webapi.Search(context.Background(), query)
 		return searchMsg{id, tracks, err}
 	}
 }
 func connect() tea.Cmd {
-	return func() tea.Msg { return authMsg{connectSpotify(context.Background())} }
+	return func() tea.Msg { return authMsg{webapi.Connect(context.Background())} }
 }
 func loadQueue(uri string) tea.Cmd {
 	return func() tea.Msg {
-		tracks, err := readSpotifyQueue(context.Background())
+		tracks, err := webapi.Queue(context.Background())
 		return queueMsg{uri, tracks, err}
 	}
 }
@@ -334,7 +336,7 @@ func (m model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		// Open browser sign-in once per startup when credentials are absent or
 		// rejected. Failures stay on screen for an explicit retry.
-		if errors.Is(msg.err, errNotConnected) || errors.Is(msg.err, errReconnect) {
+		if errors.Is(msg.err, webapi.ErrNotConnected) || errors.Is(msg.err, webapi.ErrReconnect) {
 			cmd := m.beginSignIn()
 			return m, cmd
 		}
@@ -377,11 +379,11 @@ func (m model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 }
 func spotifyMessage(err error) string {
 	switch {
-	case errors.Is(err, errNotConnected):
+	case errors.Is(err, webapi.ErrNotConnected):
 		return err.Error() + "; press c to connect Spotify"
-	case errors.Is(err, errReconnect):
+	case errors.Is(err, webapi.ErrReconnect):
 		return err.Error() + "; press c to reconnect"
-	case errors.Is(err, errSignInTimeout):
+	case errors.Is(err, webapi.ErrSignInTimeout):
 		return err.Error() + "; press c to try again"
 	}
 	return err.Error()

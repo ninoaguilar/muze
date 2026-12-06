@@ -1,4 +1,4 @@
-package main
+package webapi
 
 import (
 	"context"
@@ -19,18 +19,18 @@ import (
 )
 
 var (
-	errNotConnected  = errors.New("Spotify is not connected")
-	errReconnect     = errors.New("Spotify connection expired")
-	errSignInTimeout = errors.New("Spotify sign in timed out")
+	ErrNotConnected = errors.New("Spotify is not connected")
+
+	ErrSignInTimeout = errors.New("Spotify sign in timed out")
 )
 
-const spotifyRedirectURL = "http://127.0.0.1:19872/login"
+const RedirectURL = "http://127.0.0.1:19872/login"
 
 type spotifyConfig struct {
 	ClientID string `json:"client_id"`
 }
 
-func muzeConfigDir() (string, error) {
+func ConfigDir() (string, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return "", err
@@ -40,7 +40,7 @@ func muzeConfigDir() (string, error) {
 func spotifyOAuthConfig() (*oauth2.Config, error) {
 	clientID := strings.TrimSpace(os.Getenv("MUZE_SPOTIFY_CLIENT_ID"))
 	if clientID == "" {
-		dir, err := muzeConfigDir()
+		dir, err := ConfigDir()
 		if err != nil {
 			return nil, err
 		}
@@ -57,12 +57,12 @@ func spotifyOAuthConfig() (*oauth2.Config, error) {
 	if clientID == "" {
 		return nil, errors.New("Spotify search needs a client ID in ~/.config/muze/config.json")
 	}
-	return &oauth2.Config{ClientID: clientID, RedirectURL: spotifyRedirectURL, Scopes: []string{"user-read-playback-state", "playlist-read-private", "playlist-read-collaborative"}, Endpoint: oauth2.Endpoint{
+	return &oauth2.Config{ClientID: clientID, RedirectURL: RedirectURL, Scopes: []string{"user-read-playback-state", "playlist-read-private", "playlist-read-collaborative"}, Endpoint: oauth2.Endpoint{
 		AuthURL: "https://accounts.spotify.com/authorize", TokenURL: "https://accounts.spotify.com/api/token", AuthStyle: oauth2.AuthStyleInParams,
 	}}, nil
 }
 func tokenPath() (string, error) {
-	dir, err := muzeConfigDir()
+	dir, err := ConfigDir()
 	if err != nil {
 		return "", err
 	}
@@ -87,7 +87,7 @@ func loadToken() (*oauth2.Token, error) {
 	return &token, nil
 }
 func saveToken(token *oauth2.Token) error {
-	dir, err := muzeConfigDir()
+	dir, err := ConfigDir()
 	if err != nil {
 		return err
 	}
@@ -179,10 +179,10 @@ func authorizeSpotify(ctx context.Context, config *oauth2.Config) (*oauth2.Token
 		}
 		return token, nil
 	case <-deadline.Done():
-		return nil, errSignInTimeout
+		return nil, ErrSignInTimeout
 	}
 }
-func connectSpotify(ctx context.Context) error {
+func Connect(ctx context.Context) error {
 	config, err := spotifyOAuthConfig()
 	if err != nil {
 		return err
@@ -202,11 +202,11 @@ func refreshedToken(ctx context.Context, config *oauth2.Config) (*oauth2.Token, 
 		return nil, err
 	}
 	if token == nil {
-		return nil, errNotConnected
+		return nil, ErrNotConnected
 	}
 	fresh, err := config.TokenSource(ctx, token).Token()
 	if err != nil {
-		return nil, fmt.Errorf("%w: %w", errReconnect, err)
+		return nil, fmt.Errorf("%w: %w", ErrReconnect, err)
 	}
 	if fresh.AccessToken != token.AccessToken {
 		if err := saveToken(fresh); err != nil {
@@ -221,7 +221,7 @@ func spotifyAccessToken(ctx context.Context, allowSignIn bool) (string, error) {
 		return "", err
 	}
 	token, err := refreshedToken(ctx, config)
-	if errors.Is(err, errNotConnected) && allowSignIn {
+	if errors.Is(err, ErrNotConnected) && allowSignIn {
 		if _, err = authorizeSpotify(ctx, config); err == nil {
 			token, err = refreshedToken(ctx, config)
 		}
@@ -230,4 +230,48 @@ func spotifyAccessToken(ctx context.Context, allowSignIn bool) (string, error) {
 		return "", err
 	}
 	return token.AccessToken, nil
+}
+
+func SaveClientID(clientID string) error {
+	dir, err := ConfigDir()
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return err
+	}
+	data, err := json.Marshal(spotifyConfig{ClientID: clientID})
+	if err != nil {
+		return err
+	}
+	file, err := os.CreateTemp(dir, ".config-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(file.Name())
+	if _, err := file.Write(data); err != nil {
+		file.Close()
+		return fmt.Errorf("could not save client ID: %w", err)
+	}
+	if err := file.Close(); err != nil {
+		return err
+	}
+	return os.Rename(file.Name(), filepath.Join(dir, "config.json"))
+}
+
+func CheckConnection(ctx context.Context) error {
+	token, err := loadToken()
+	if err != nil {
+		return err
+	}
+	if token == nil || token.AccessToken == "" {
+		return ErrNotConnected
+	}
+	_, err = spotifyAccessToken(ctx, false)
+	return err
+}
+
+func HasClientID() bool {
+	_, err := spotifyOAuthConfig()
+	return err == nil
 }

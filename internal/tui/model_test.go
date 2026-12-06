@@ -1,20 +1,15 @@
-package main
+package tui
 
 import (
-	tea "charm.land/bubbletea/v2"
-	"context"
 	"errors"
 	"fmt"
-	"github.com/charmbracelet/x/ansi"
-	"golang.org/x/oauth2"
-	"net/http"
-	"net/http/httptest"
-	"os"
 	"strings"
-	"sync"
-	"sync/atomic"
 	"testing"
-	"time"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+
+	"muze/internal/spotify/webapi"
 )
 
 const testID = "4uLU6hMCjMI75M1A2tKUQC"
@@ -119,90 +114,6 @@ func TestUpNextSurvivesSearchAtEverySize(t *testing.T) {
 		}
 	}
 }
-func TestSpotifyTokenIsStoredPrivately(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
-	if err := saveToken(&oauth2.Token{AccessToken: "test", RefreshToken: "refresh"}); err != nil {
-		t.Fatal(err)
-	}
-	path, _ := tokenPath()
-	info, err := os.Stat(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if info.Mode().Perm() != 0600 {
-		t.Errorf("token permissions = %o", info.Mode().Perm())
-	}
-	dir, _ := muzeConfigDir()
-	info, err = os.Stat(dir)
-	if err != nil || info.Mode().Perm() != 0700 {
-		t.Fatal("config directory is not private")
-	}
-	loaded, err := loadToken()
-	if err != nil || loaded.RefreshToken != "refresh" {
-		t.Fatalf("token roundtrip: %v, %v", loaded, err)
-	}
-}
-func TestSpotifySearchMapsTracks(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Query().Get("limit") != "10" {
-			t.Error("Spotify search supports at most 10 results per request")
-			w.WriteHeader(http.StatusBadRequest)
-			return
-		}
-		if r.Header.Get("Authorization") != "Bearer test-token" || r.URL.Query().Get("q") != "night drive" || r.URL.Query().Get("type") != "track" {
-			t.Error("incorrect search request")
-		}
-		fmt.Fprintf(w, `{"tracks":{"items":[{"uri":%q,"name":"Night Drive","artists":[{"name":"Artist One"},{"name":"Artist Two"}],"album":{"name":"Album"}},{"uri":"invalid"}]}}`, testURI)
-	}))
-	defer server.Close()
-	tracks, err := fetchSpotifyTracks(context.Background(), server.URL, "test-token", "night drive")
-	if err != nil || len(tracks) != 1 {
-		t.Fatalf("tracks = %v, %v", tracks, err)
-	}
-	if tracks[0].Artist != "Artist One, Artist Two" || tracks[0].Album != "Album" || tracks[0].URI != testURI {
-		t.Errorf("mapped track = %+v", tracks[0])
-	}
-}
-func TestSpotifyQueueMapsUpcomingSongs(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("Authorization") != "Bearer queue-token" {
-			t.Error("wrong authorization")
-		}
-		fmt.Fprintf(w, `{"queue":[{"type":"track","uri":%q,"name":"Next Song","artists":[{"name":"Next Artist"}]},{"type":"episode","name":"Podcast"}]}`, testURI)
-	}))
-	defer server.Close()
-	tracks, err := fetchSpotifyQueue(context.Background(), server.URL, "queue-token")
-	if err != nil || len(tracks) != 1 || tracks[0].Name != "Next Song" || tracks[0].Artist != "Next Artist" {
-		t.Fatalf("queue = %v, %v", tracks, err)
-	}
-}
-func TestAPIStatusHandling(t *testing.T) {
-	for _, code := range []int{401, 403, 204, 429} {
-		t.Run(fmt.Sprint(code), func(t *testing.T) {
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(code) }))
-			defer server.Close()
-			_, err := fetchSpotifyQueue(context.Background(), server.URL, "token")
-			if code == 204 {
-				if err != nil {
-					t.Error(err)
-				}
-			} else if code == 401 || code == 403 {
-				if !errors.Is(err, errReconnect) {
-					t.Errorf("queue error = %v", err)
-				}
-			} else if err == nil {
-				t.Fatal("rate limit ignored")
-			}
-			_, err = fetchSpotifyTracks(context.Background(), server.URL, "token", "q")
-			if code == 401 && !errors.Is(err, errReconnect) {
-				t.Errorf("search error = %v", err)
-			}
-			if err == nil {
-				t.Fatal("search status ignored")
-			}
-		})
-	}
-}
 func TestTickSkipsPollWhileOneIsInFlight(t *testing.T) {
 	m := playingModel()
 	m.polling = true
@@ -300,7 +211,7 @@ func TestStaleAsyncResponsesAreIgnored(t *testing.T) {
 	}
 }
 func TestModelAddsKeyHintsToSentinels(t *testing.T) {
-	for sentinel, want := range map[error]string{errNotConnected: "press c to connect Spotify", errReconnect: "press c to reconnect", errSignInTimeout: "press c to try again"} {
+	for sentinel, want := range map[error]string{webapi.ErrNotConnected: "press c to connect Spotify", webapi.ErrReconnect: "press c to reconnect", webapi.ErrSignInTimeout: "press c to try again"} {
 		if strings.Contains(sentinel.Error(), "press ") {
 			t.Error("API error embeds UI wording")
 		}
@@ -310,66 +221,5 @@ func TestModelAddsKeyHintsToSentinels(t *testing.T) {
 		if !strings.Contains(updated.(model).errorText, want) {
 			t.Errorf("missing %q", want)
 		}
-	}
-}
-func tokenServer(t *testing.T, hits *atomic.Int32) *oauth2.Config {
-	t.Helper()
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		hits.Add(1)
-		time.Sleep(50 * time.Millisecond)
-		w.Header().Set("Content-Type", "application/json")
-		fmt.Fprint(w, `{"access_token":"fresh","token_type":"Bearer","expires_in":3600,"refresh_token":"refresh"}`)
-	}))
-	t.Cleanup(server.Close)
-	return &oauth2.Config{ClientID: "id", Endpoint: oauth2.Endpoint{TokenURL: server.URL, AuthStyle: oauth2.AuthStyleInParams}}
-}
-func TestConcurrentCallersRefreshAnExpiredTokenOnce(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
-	if err := saveToken(&oauth2.Token{AccessToken: "stale", RefreshToken: "refresh", Expiry: time.Now().Add(-time.Hour)}); err != nil {
-		t.Fatal(err)
-	}
-	var hits atomic.Int32
-	config := tokenServer(t, &hits)
-	var group sync.WaitGroup
-	for range 5 {
-		group.Add(1)
-		go func() {
-			defer group.Done()
-			token, err := refreshedToken(context.Background(), config)
-			if err != nil || token == nil || token.AccessToken != "fresh" {
-				t.Errorf("refresh = %v, %v", token, err)
-			}
-		}()
-	}
-	group.Wait()
-	if hits.Load() != 1 {
-		t.Fatalf("token endpoint hit %d times", hits.Load())
-	}
-}
-func TestValidTokenIsNotRefreshedOrRewritten(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
-	if err := saveToken(&oauth2.Token{AccessToken: "valid", RefreshToken: "refresh", Expiry: time.Now().Add(time.Hour)}); err != nil {
-		t.Fatal(err)
-	}
-	path, _ := tokenPath()
-	past := time.Now().Add(-time.Hour).Truncate(time.Second)
-	if err := os.Chtimes(path, past, past); err != nil {
-		t.Fatal(err)
-	}
-	var hits atomic.Int32
-	token, err := refreshedToken(context.Background(), tokenServer(t, &hits))
-	if err != nil || token.AccessToken != "valid" || hits.Load() != 0 {
-		t.Fatalf("token=%v err=%v hits=%d", token, err, hits.Load())
-	}
-	info, err := os.Stat(path)
-	if err != nil || !info.ModTime().Equal(past) {
-		t.Fatal("unchanged token was rewritten")
-	}
-}
-func TestMissingTokenNeedsSignInOnlyWhenAllowed(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
-	t.Setenv("MUZE_SPOTIFY_CLIENT_ID", "id")
-	if _, err := spotifyAccessToken(context.Background(), false); !errors.Is(err, errNotConnected) {
-		t.Fatalf("queue call = %v; want errNotConnected", err)
 	}
 }

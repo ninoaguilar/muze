@@ -1,8 +1,8 @@
-package main
+package tui
 
 import (
 	"muze/internal/playback"
-	"muze/internal/spotify/desktop"
+	"muze/internal/spotify"
 )
 
 type spotifyStatus = playback.Status
@@ -17,9 +17,8 @@ const (
 	selectTrack = playback.SelectTrack
 )
 
-func parseTrackURI(value string) (string, error) { return desktop.ParseTrackURI(value) }
-func looksLikeTrackLink(value string) bool       { return desktop.LooksLikeTrackLink(value) }
-func validTrackID(value string) bool             { return desktop.ValidID(value) }
+func parseTrackURI(value string) (string, error) { return spotify.ParseTrackURI(value) }
+func looksLikeTrackLink(value string) bool       { return spotify.LooksLikeTrackLink(value) }
 
 type player interface {
 	Status() (spotifyStatus, error)
@@ -27,17 +26,17 @@ type player interface {
 	Play(string, spotifyStatus) (spotifyStatus, bool, error)
 }
 type command struct {
-	action     action
-	flag, help string
-	keys       []string
+	action action
+
+	keys []string
 }
 
 var commands = []command{
-	{playPause, "toggle", "toggle play/pause", []string{"space"}},
-	{nextTrack, "next", "play the next track", []string{"right"}},
-	{prevTrack, "previous", "play the previous track", []string{"left"}},
-	{volumeUp, "", "", []string{"+", "="}},
-	{volumeDn, "", "", []string{"-"}},
+	{playPause, []string{"space"}},
+	{nextTrack, []string{"right"}},
+	{prevTrack, []string{"left"}},
+	{volumeUp, []string{"+", "="}},
+	{volumeDn, []string{"-"}},
 }
 var keyActions = func() map[string]action {
 	byKey := map[string]action{}

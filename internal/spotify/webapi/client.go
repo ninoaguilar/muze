@@ -1,4 +1,4 @@
-package main
+package webapi
 
 import (
 	"context"
@@ -10,29 +10,12 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"muze/internal/library"
+	"muze/internal/spotify"
 )
 
-const (
-	spotifySearchURL = "https://api.spotify.com/v1/search"
-	spotifyQueueURL  = "https://api.spotify.com/v1/me/player/queue"
-)
-
-type spotifyTrack struct{ URI, Name, Artist, Album string }
-
-func searchSpotify(ctx context.Context, query string) ([]spotifyTrack, error) {
-	token, err := spotifyAccessToken(ctx, true)
-	if err != nil {
-		return nil, err
-	}
-	return fetchSpotifyTracks(ctx, spotifySearchURL, token, query)
-}
-func readSpotifyQueue(ctx context.Context) ([]spotifyTrack, error) {
-	token, err := spotifyAccessToken(ctx, false)
-	if err != nil {
-		return nil, err
-	}
-	return fetchSpotifyQueue(ctx, spotifyQueueURL, token)
-}
+var ErrReconnect = errors.New("Spotify connection expired")
 
 var spotifyHTTP = &http.Client{Timeout: 15 * time.Second}
 var errNoContent = errors.New("no content")
@@ -49,12 +32,12 @@ type apiTrack struct {
 	} `json:"album"`
 }
 
-func (item apiTrack) toTrack() spotifyTrack {
+func (item apiTrack) toTrack() library.Track {
 	artists := make([]string, 0, len(item.Artists))
 	for _, artist := range item.Artists {
 		artists = append(artists, artist.Name)
 	}
-	return spotifyTrack{URI: item.URI, Name: item.Name, Artist: strings.Join(artists, ", "), Album: item.Album.Name}
+	return library.Track{URI: item.URI, Name: item.Name, Artist: strings.Join(artists, ", "), Album: item.Album.Name}
 }
 func getSpotifyJSON(ctx context.Context, endpoint, accessToken, label string, statusError func(int) error, dst any) error {
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
@@ -75,7 +58,7 @@ func getSpotifyJSON(ctx context.Context, endpoint, accessToken, label string, st
 	}
 	return nil
 }
-func fetchSpotifyQueue(ctx context.Context, endpoint, accessToken string) ([]spotifyTrack, error) {
+func fetchQueue(ctx context.Context, endpoint, accessToken string) ([]library.Track, error) {
 	var payload struct {
 		Queue []apiTrack `json:"queue"`
 	}
@@ -84,7 +67,7 @@ func fetchSpotifyQueue(ctx context.Context, endpoint, accessToken string) ([]spo
 		case http.StatusNoContent:
 			return errNoContent
 		case http.StatusUnauthorized, http.StatusForbidden:
-			return errReconnect
+			return ErrReconnect
 		}
 		return fmt.Errorf("Spotify queue returned HTTP %d", code)
 	}, &payload)
@@ -94,7 +77,7 @@ func fetchSpotifyQueue(ctx context.Context, endpoint, accessToken string) ([]spo
 	if err != nil {
 		return nil, err
 	}
-	tracks := make([]spotifyTrack, 0, len(payload.Queue))
+	tracks := make([]library.Track, 0, len(payload.Queue))
 	for _, item := range payload.Queue {
 		if item.Type == "track" {
 			tracks = append(tracks, item.toTrack())
@@ -102,7 +85,7 @@ func fetchSpotifyQueue(ctx context.Context, endpoint, accessToken string) ([]spo
 	}
 	return tracks, nil
 }
-func fetchSpotifyTracks(ctx context.Context, endpoint, accessToken, query string) ([]spotifyTrack, error) {
+func fetchTracks(ctx context.Context, endpoint, accessToken, query string) ([]library.Track, error) {
 	params := url.Values{"q": {query}, "type": {"track"}, "limit": {"10"}}
 	var payload struct {
 		Tracks struct {
@@ -112,7 +95,7 @@ func fetchSpotifyTracks(ctx context.Context, endpoint, accessToken, query string
 	err := getSpotifyJSON(ctx, endpoint+"?"+params.Encode(), accessToken, "search", func(code int) error {
 		switch code {
 		case http.StatusUnauthorized:
-			return errReconnect
+			return ErrReconnect
 		case http.StatusForbidden:
 			return errors.New("Spotify denied search; check your app's development mode access")
 		}
@@ -121,11 +104,31 @@ func fetchSpotifyTracks(ctx context.Context, endpoint, accessToken, query string
 	if err != nil {
 		return nil, err
 	}
-	tracks := make([]spotifyTrack, 0, len(payload.Tracks.Items))
+	tracks := make([]library.Track, 0, len(payload.Tracks.Items))
 	for _, item := range payload.Tracks.Items {
-		if _, err := parseTrackURI(item.URI); err == nil {
+		if _, err := spotify.ParseTrackURI(item.URI); err == nil {
 			tracks = append(tracks, item.toTrack())
 		}
 	}
 	return tracks, nil
+}
+
+const (
+	spotifySearchURL = "https://api.spotify.com/v1/search"
+	spotifyQueueURL  = "https://api.spotify.com/v1/me/player/queue"
+)
+
+func Search(ctx context.Context, query string) ([]library.Track, error) {
+	token, err := spotifyAccessToken(ctx, true)
+	if err != nil {
+		return nil, err
+	}
+	return fetchTracks(ctx, spotifySearchURL, token, query)
+}
+func Queue(ctx context.Context) ([]library.Track, error) {
+	token, err := spotifyAccessToken(ctx, false)
+	if err != nil {
+		return nil, err
+	}
+	return fetchQueue(ctx, spotifyQueueURL, token)
 }

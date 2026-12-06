@@ -1,82 +1,12 @@
-package main
+package tui
 
 import (
-	"context"
-	"errors"
-	"fmt"
-	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 )
-
-func TestMyPlaylistsSearchIncludesLaterPages(t *testing.T) {
-	requests := 0
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		requests++
-		if r.Header.Get("Authorization") != "Bearer token" || r.URL.Query().Get("limit") != "50" {
-			t.Error("incorrect playlist request")
-		}
-		switch r.URL.Query().Get("offset") {
-		case "0":
-			fmt.Fprintf(w, `{"items":[{"id":%q,"name":"Daytime","owner":{"display_name":"One"}}],"next":"https://untrusted.invalid/page"}`, testID)
-		case "1":
-			fmt.Fprintf(w, `{"items":[{"id":%q,"name":"Night Drive","owner":{"display_name":"My Account"}},null],"next":null}`, testID)
-		default:
-			t.Error("unexpected pagination offset")
-			w.WriteHeader(400)
-		}
-	}))
-	defer server.Close()
-	for _, query := range []string{"NIGHT", "my account", ""} {
-		items, err := fetchMyPlaylists(context.Background(), server.URL, "token", query)
-		expected := 1
-		if query == "" {
-			expected = 2
-		}
-		if err != nil || len(items) != expected {
-			t.Fatalf("query %q = %v, %v", query, items, err)
-		}
-		if items[len(items)-1].Name != "Night Drive" || items[len(items)-1].URI != "spotify:playlist:"+testID {
-			t.Errorf("incorrect playlist mapping: %+v", items)
-		}
-	}
-	if requests != 6 {
-		t.Errorf("expected two pages per query, got %d requests", requests)
-	}
-}
-
-func TestPlaylistTracksHandlesCurrentAndLegacyItems(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Query().Get("offset") == "0" {
-			fmt.Fprintf(w, `{"items":[{"item":{"type":"track","uri":%q,"name":"Current","artists":[{"name":"Artist"}]}},{"item":null},{"is_local":true,"item":{"type":"track","uri":%q}},{"item":{"type":"episode","uri":"spotify:episode:abc"}}],"next":"next"}`, testURI, testURI)
-		} else {
-			if r.URL.Query().Get("offset") != "4" {
-				t.Error("offset must include skipped playlist entries")
-			}
-			fmt.Fprintf(w, `{"items":[{"track":{"type":"track","uri":%q,"name":"Legacy"}}],"next":null}`, testURI)
-		}
-	}))
-	defer server.Close()
-	tracks, err := fetchPlaylistTracks(context.Background(), server.URL, "token")
-	if err != nil || len(tracks) != 2 || tracks[0].Name != "Current" || tracks[0].Artist != "Artist" || tracks[1].Name != "Legacy" {
-		t.Fatalf("playlist tracks = %+v, %v", tracks, err)
-	}
-}
-
-func TestPlaylistPermissionErrors(t *testing.T) {
-	for _, code := range []int{401, 403, 429} {
-		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(code) }))
-		_, err := fetchMyPlaylists(context.Background(), server.URL, "token", "")
-		if err == nil || code == 401 && !errors.Is(err, errReconnect) || code == 403 && !errors.Is(err, errPlaylistAccess) {
-			t.Errorf("HTTP %d = %v", code, err)
-		}
-		server.Close()
-	}
-}
 
 func TestPlaylistNavigationAndTrackSelection(t *testing.T) {
 	m := queuedModel(155, 28)

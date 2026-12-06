@@ -1,30 +1,20 @@
-package main
+package tui
 
 import (
 	"context"
-	"encoding/json"
-	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+
+	"muze/internal/spotify/webapi"
 )
 
 // Validate or refresh saved credentials without opening a browser at startup.
 func checkStartupAuth() error {
-	token, err := loadToken()
-	if err != nil {
-		return err
-	}
-	if token == nil || token.AccessToken == "" {
-		return errNotConnected
-	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	_, err = spotifyAccessToken(ctx, false)
-	return err
+	return webapi.CheckConnection(ctx)
 }
 
 func (m model) updateAuth(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
@@ -70,7 +60,7 @@ func (m model) authContent(width int) string {
 
 func (m *model) beginSignIn() tea.Cmd {
 	m.errorText = ""
-	if _, err := spotifyOAuthConfig(); err != nil {
+	if !webapi.HasClientID() {
 		return m.clientIDForm()
 	}
 	m.authorizing = true
@@ -87,31 +77,4 @@ func validClientID(value string) bool {
 		}
 	}
 	return true
-}
-
-func saveClientID(clientID string) error {
-	dir, err := muzeConfigDir()
-	if err != nil {
-		return err
-	}
-	if err := os.MkdirAll(dir, 0700); err != nil {
-		return err
-	}
-	data, err := json.Marshal(spotifyConfig{ClientID: clientID})
-	if err != nil {
-		return err
-	}
-	file, err := os.CreateTemp(dir, ".config-*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(file.Name())
-	if _, err := file.Write(data); err != nil {
-		file.Close()
-		return fmt.Errorf("could not save client ID: %w", err)
-	}
-	if err := file.Close(); err != nil {
-		return err
-	}
-	return os.Rename(file.Name(), filepath.Join(dir, "config.json"))
 }

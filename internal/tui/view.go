@@ -1,4 +1,4 @@
-package main
+package tui
 
 import (
 	"errors"
@@ -9,6 +9,8 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
+
+	"muze/internal/spotify/webapi"
 )
 
 type layout struct{ width, height int }
@@ -223,7 +225,7 @@ func (m model) queuePreview(width int) string {
 	switch {
 	case m.queue.err != nil:
 		status = "Unavailable"
-		if errors.Is(m.queue.err, errNotConnected) || errors.Is(m.queue.err, errReconnect) {
+		if errors.Is(m.queue.err, webapi.ErrNotConnected) || errors.Is(m.queue.err, webapi.ErrReconnect) {
 			status = "Press C to connect"
 		}
 	case len(m.queue.tracks) > 0:

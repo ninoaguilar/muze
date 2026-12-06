@@ -1,4 +1,4 @@
-package main
+package tui
 
 import (
 	"context"
@@ -11,6 +11,8 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/huh/v2"
 	"charm.land/lipgloss/v2"
+
+	"muze/internal/spotify/webapi"
 )
 
 type preferences struct {
@@ -29,7 +31,7 @@ type settingsSavedMsg struct {
 
 func loadPreferences() preferences {
 	p := preferences{Effect: "equalizer"}
-	dir, err := muzeConfigDir()
+	dir, err := webapi.ConfigDir()
 	if err != nil {
 		return p
 	}
@@ -42,7 +44,7 @@ func loadPreferences() preferences {
 	return p
 }
 func savePreferences(p preferences) error {
-	dir, err := muzeConfigDir()
+	dir, err := webapi.ConfigDir()
 	if err != nil {
 		return err
 	}
@@ -129,7 +131,7 @@ func (m model) formContent(width, height int) string {
 		if limit >= 9 {
 			lines = append(lines, fg(muted).Render("Spotify app redirect URI"))
 		}
-		lines = append(lines, fg(muted).Render(spotifyRedirectURL))
+		lines = append(lines, fg(muted).Render(webapi.RedirectURL))
 	}
 	hint := "Enter next  Esc back"
 	if m.ui.formKind == "clientID" {
@@ -190,10 +192,10 @@ func (m model) updateForm(message tea.Msg) (tea.Model, tea.Cmd) {
 			m.authorizing = true
 			m.errorText = ""
 			return m, func() tea.Msg {
-				if err := saveClientID(clientID); err != nil {
+				if err := webapi.SaveClientID(clientID); err != nil {
 					return authMsg{err: err}
 				}
-				return authMsg{err: connectSpotify(context.Background())}
+				return authMsg{err: webapi.Connect(context.Background())}
 			}
 		}
 		draft := *m.ui.draft

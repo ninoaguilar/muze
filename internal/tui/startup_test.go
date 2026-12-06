@@ -1,7 +1,10 @@
-package main
+package tui
 
 import (
+	"encoding/json"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -10,6 +13,8 @@ import (
 	"charm.land/huh/v2"
 	"github.com/charmbracelet/x/ansi"
 	"golang.org/x/oauth2"
+
+	"muze/internal/spotify/webapi"
 )
 
 func TestStartupWithoutTokenShowsAuth(t *testing.T) {
@@ -83,11 +88,11 @@ func TestMissingClientIDPromptsAndStoresInput(t *testing.T) {
 		t.Fatal("valid ID did not start save and sign-in")
 	}
 	// Verify persistence separately so the test never launches a real browser.
-	if err := saveClientID(clientID); err != nil {
+	if err := webapi.SaveClientID(clientID); err != nil {
 		t.Fatal(err)
 	}
-	config, err := spotifyOAuthConfig()
-	if err != nil || config.ClientID != clientID {
+	config, err := os.ReadFile(filepath.Join(tuiConfigDir(t), "config.json"))
+	if err != nil || !strings.Contains(string(config), clientID) {
 		t.Fatalf("saved config = %v, %v", config, err)
 	}
 }
@@ -95,7 +100,7 @@ func TestMissingClientIDPromptsAndStoresInput(t *testing.T) {
 func TestStartupReusesSavedAuth(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("MUZE_SPOTIFY_CLIENT_ID", "test-id")
-	if err := saveToken(&oauth2.Token{AccessToken: "valid", Expiry: time.Now().Add(time.Hour)}); err != nil {
+	if err := writeStartupToken(t); err != nil {
 		t.Fatal(err)
 	}
 	m := newModel(&fakePlayer{})
@@ -130,4 +135,25 @@ func TestAuthScreenFitsTerminal(t *testing.T) {
 			}
 		}
 	}
+}
+
+func tuiConfigDir(t *testing.T) string {
+	t.Helper()
+	dir, err := webapi.ConfigDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+func writeStartupToken(t *testing.T) error {
+	t.Helper()
+	dir := tuiConfigDir(t)
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return err
+	}
+	data, err := json.Marshal(oauth2.Token{AccessToken: "valid", Expiry: time.Now().Add(time.Hour)})
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(dir, "token.json"), data, 0600)
 }
